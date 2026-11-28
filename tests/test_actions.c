@@ -928,6 +928,7 @@ static void test_crouch_not_moving(void) {
 }
 
 static void test_sprint_sheathe(void);  // (defined below: added with the upstream SprintSheathes work)
+static void test_sheathe_key(void);
 
 int main(void) {
     act_set_log(quiet);
@@ -954,6 +955,7 @@ int main(void) {
     test_weapon_r();
     test_gate();
     test_sprint_sheathe();
+    test_sheathe_key();
     printf("test_actions: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
@@ -1034,5 +1036,39 @@ static void test_sprint_sheathe(void) {
     act_use_profile(&p);
     #undef SAMPLE
     #undef TAP
+}
+
+// Sheathe: its own input, presses no button; a new press with the weapon out asks once
+static void test_sheathe_key(void) {
+    const uint64_t K = 1ull << ACT_SHEATHE;
+    const int OUT = ACT_VIEW_MB1;
+    ActSheatheKey s;
+    ActProfile p = parse("[Actions]\nEnable=1\n[Actions.Kbm]\nSheathe = key:r\n");
+    act_use_profile(&p);
+    CHECK(p.dev[1].base[ACT_SHEATHE].set && act_find("sheathe") == ACT_SHEATHE && !act_default_binding(ACT_SHEATHE, 0) &&
+          !act_default_binding(ACT_SHEATHE, 1), "parsed, no defaults");
+    CHECK(act_row_of(ACT_SHEATHE) == row_named("Sheathe") && act_ew_bits(ACT_SHEATHE, false) == 0, "own row, no button");
+    CHECK(act_view(OUT, 0, K, false) == 0 && act_view(ACT_VIEW_SHEATHED, 0, K, false) == 0, "presses nothing");
+    memset(&s, 0, sizeof s);
+    CHECK(!act_sheathe_key(&s, OUT, 0, 10), "nothing held");
+    CHECK(act_sheathe_key(&s, OUT, K, 11) && act_sheathe_key(&s, OUT, K, 11), "the press (twice in one update)");
+    CHECK(!act_sheathe_key(&s, OUT, K, 12) && !act_sheathe_key(&s, OUT, 0, 13) && act_sheathe_key(&s, OUT, K, 14),
+          "held: once; released and pressed: again");
+    int views[] = {ACT_VIEW_SHEATHED, ACT_VIEW_HUNT_ANY, ACT_VIEW_MB1 | ACT_VIEW_BAR, ACT_VIEW_TOWN, ACT_VIEW_MB2};
+    for (int i = 0; i < 5; i++) {
+        memset(&s, 0, sizeof s);
+        CHECK(!act_sheathe_key(&s, views[i], K, 20) && !act_sheathe_key(&s, OUT, K, 21), "view %x: no, nor held on", views[i]);
+    }
+    ActSnap sn;
+    ActHost h = (ActHost){NULL, fake_held, map_sources, 0, 0, false, false, 800};
+    release_all();
+    press(SDL_SCANCODE_R);
+    h.sw_word = map_word();
+    act_sample(&h, &sn);
+    memset(&s, 0, sizeof s);
+    CHECK((sn.hold[0] >> ACT_SHEATHE & 1) && act_sheathe_key(&s, OUT, sn.hold[0], 30), "R sheathes");
+    release_all();
+    p = parse("[Actions]\nEnable=1\n");
+    act_use_profile(&p);
 }
 

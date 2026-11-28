@@ -58,6 +58,7 @@ static const ActDef defs[ACT_COUNT] = {
     [ACT_ATTACK_A] = {"AttackA", ACT_VIEW_MB1, S_A, 0, S_A, NOFB, "Attack A, weapon out (A)", ""},
     [ACT_ITEM_USE] = {"ItemUse", ACT_VIEW_MB1, S_Y, 0, S_Y, NOFB, "Use item / sheathe (Y)", ""},
     [ACT_CHORD_XA] = {"ChordXA", ACT_VIEW_MB1, S_X, 0x2000, -1, NOFB, "X + A together on one input", ""},
+    [ACT_SHEATHE] = {"Sheathe", ACT_VIEW_MB1, ROLE_VIRTUAL, 0, -1, NOFB, "Sheathe weapon", ""},
     [ACT_INTERACT] = {"Interact", ACT_VIEW_MB1, S_A, 0, S_A, FB1(ACT_ATTACK_A), "Gather / open / talk, weapon away (A)", ""},
     [ACT_FIELD_L] = {"FieldL", ACT_VIEW_MB1, S_L, 0, S_L, NOFB, "L button: camera, item select (L)", ""},
     [ACT_FIELD_ZL] = {"FieldZL", ACT_VIEW_MB1, S_ZL, 0, S_ZL, NOFB, "ZL button (ZL)", ""},
@@ -107,7 +108,7 @@ static const ActDef defs[ACT_COUNT] = {
 };
 // The order a controls screen lists them in
 static const int order[] = {
-    ACT_ATTACK_X, ACT_ATTACK_A, ACT_CHORD_XA, ACT_DODGE, ACT_CROUCH, ACT_ITEM_USE, ACT_INTERACT, ACT_DASH, ACT_WEAPON_R, ACT_FIELD_ZR, ACT_FIELD_L,
+    ACT_ATTACK_X, ACT_ATTACK_A, ACT_CHORD_XA, ACT_DODGE, ACT_CROUCH, ACT_ITEM_USE, ACT_SHEATHE, ACT_INTERACT, ACT_DASH, ACT_WEAPON_R, ACT_FIELD_ZR, ACT_FIELD_L,
     ACT_ITEMBAR_RIGHT, ACT_ITEMBAR_LEFT, ACT_FIELD_ZL, ACT_CROSS_UP, ACT_CROSS_DOWN, ACT_CROSS_LEFT, ACT_CROSS_RIGHT, ACT_FIELD_L3, ACT_FIELD_R3, ACT_PAUSE,
     ACT_MAP,
     ACT_MENU_CONFIRM, ACT_MENU_CANCEL, ACT_MENU_X, ACT_MENU_Y, ACT_MENU_UP, ACT_MENU_DOWN, ACT_MENU_LEFT, ACT_MENU_RIGHT,
@@ -802,6 +803,15 @@ bool act_sprint_sheathe(ActSprintSheathe *s, int view, uint64_t active, uint64_t
     }
     return s->ask;
 }
+bool act_sheathe_key(ActSheatheKey *s, int view, uint64_t active, uint64_t frame) {
+    bool held = prof_on && (active >> ACT_SHEATHE & 1);
+    if (frame != s->frame) {
+        s->frame = frame;
+        s->ask = held && !s->held && view == ACT_VIEW_MB1;
+        s->held = held;
+    }
+    return s->ask;
+}
             }
         }
     {
@@ -843,6 +853,7 @@ static const ActRow rows[] = {
     {"ItemBarRight", "Item bar: next item, L held (A)", 0, ACT_ITEMBAR_RIGHT, {-1, -1, -1}},
     {"ItemBarLeft", "Item bar: previous item, L held (Y)", 0, ACT_ITEMBAR_LEFT, {-1, -1, -1}},
     {"ItemUse", "Use item / sheathe (Y)", 0, ACT_ITEM_USE, {ACT_TOWN_Y, -1, -1}},
+    {"Sheathe", "Sheathe weapon", 0, ACT_SHEATHE, {-1, -1, -1}},
     {"Interact", "Gather / open / talk, weapon away (A)", 0, ACT_INTERACT, {-1, -1, -1}},
     {"Sprint", "Sprint (R)", 0, ACT_DASH, {ACT_TOWN_RUN, -1, -1}},
     {"WeaponR", "Weapon action: guard, charge, aim (R)", 0, ACT_WEAPON_R, {-1, -1, -1}},

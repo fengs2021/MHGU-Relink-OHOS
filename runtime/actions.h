@@ -37,6 +37,8 @@ typedef enum {
     ACT_CROUCH,
     // a hunt, while the item bar is open (L held): the bar's next (A) / previous (Y) item, apart from AttackA / ItemUse ...
     ACT_ITEMBAR_RIGHT, ACT_ITEMBAR_LEFT,
+    // a hunt: sheathe, apart from Y (no button of its own: hle/input_view.c raises the game's sheathe keys)
+    ACT_SHEATHE,
     // the menus, the rest of the pad
     ACT_MENU_PLUS, ACT_MENU_MINUS, ACT_MENU_L3, ACT_MENU_R3,
     // a town or the Hub (the gameplay view while the town avatar plays)
@@ -233,6 +235,9 @@ uint64_t act_gate(ActGate *gate, uint64_t active, uint64_t share, bool changed, 
 typedef struct { uint64_t frame; bool dash, ask; } ActSprintSheathe;
 // true in the press's update only (the same when asked again in it)
 bool act_sprint_sheathe(ActSprintSheathe *s, int view, uint64_t active, uint64_t frame);
+// The Sheathe action: true in the update of a new press with the weapon out (ACT_VIEW_MB1)
+typedef struct { uint64_t frame; bool held, ask; } ActSheatheKey;
+bool act_sheathe_key(ActSheatheKey *s, int view, uint64_t active, uint64_t frame);
 
 // ---- the view (game thread)
 // The word the translator gets in a context after the actions: the buttons the context's actions own are replaced by

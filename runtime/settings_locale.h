@@ -485,6 +485,7 @@ static inline const char *settings_text(int language, const char *english) {
         {"For weak phones: turns off bloom, depth of field and shadows, uses lighter textures and keeps the HUD sharp over a smaller 3D picture. It also sets the 3D resolution and the frame rate, and you can change all of them. Toaster: everything for speed and the battery before looks: 25%, 30 FPS, no reverb, and a lighter HUD and textures still. Brick: the same lower still, 15% and a 360-line HUD, for the weakest phones and the longest hunts on the battery.", "Para celulares débiles: apaga el bloom, el desenfoque de profundidad y las sombras, usa texturas más livianas y mantiene el HUD nítido sobre una imagen 3D más chica. También ajusta la resolución 3D y los FPS, y después puedes cambiar todo eso. Tostadora: todo para la velocidad y la batería antes que el aspecto: 25%, 30 FPS, sin reverberación, y el HUD y las texturas todavía más livianos.", "适用于性能较弱的手机：关闭泛光、景深和阴影，使用更轻量的纹理，并在较小的 3D 画面上保持 HUD 清晰。此模式也会设置 3D 分辨率和帧率，均可自行调整。“极限省电”会优先考虑速度和续航：3D 分辨率 25%、30 FPS、关闭混响，并进一步简化 HUD 和纹理；“最低配”再低一档：15%、30 FPS、HUD 最多 360 行，给最弱的手机和最长的续航。"},
         {"Edges", "Bordes", "边缘"},
         {"Volume (%)", "Volumen (%)", "音量（%）"},
+        {"Sheathe weapon", "收刀"},
         {"Mute in background", "Silenciar en segundo plano", "后台静音"},
         {"Output", "Salida", "输出"},
         {"Stereo", "Estéreo", "立体声"},
@@ -935,6 +936,7 @@ static inline const char *settings_text(int language, const char *english) {
         {"Minus button in town (-)", "Botón menos en el pueblo (-)", "城镇中的减号键（-）"},
         {"Dash (R)", "Correr (R)", "冲刺（R）"},
         {"Weapon R-action: guard, charge, aim (R)", "Acción R del arma: guardia, carga, apuntar (R)", "武器 R 操作：防御、蓄力、瞄准（R）"},
+        {"Sheathe weapon", "Envainar el arma", "收刀"},
         {"Sprint sheathes the weapon", "Correr envaina el arma", "冲刺时收刀"},
         {"On: pressing Sprint with the weapon out puts it away, as in the later games; keep holding it to run. Only where Sprint is not also the weapon action (guard, charge, aim): give that one an input of its own first. Off: Sprint does nothing with the weapon out, as in the game.", "Sí: pulsar Correr con el arma desenvainada la guarda, como en los juegos posteriores; mantenlo pulsado para correr. Solo si Correr no es también la acción del arma (guardia, carga, apuntar): dale antes a esa una entrada propia. No: Correr no hace nada con el arma desenvainada, como en el juego.", "开：武器在手时按冲刺会把武器收起（与后续作品一致），继续按住就跑。仅在冲刺不是武器 R 操作（防御、蓄力、瞄准）时有效：请先给武器 R 操作单独绑一个键。关：武器在手时冲刺不做任何事，与游戏原版一致。"},
         {"Split Dash from weapon R-action", "Separar correr de la acción R del arma", "拆分冲刺与武器 R 操作"},
@@ -1095,3 +1097,4 @@ static inline const char *settings_text(int language, const char *english) {
 }
         {"Sprint sheathes the weapon", "질주 시 납도"},
         {"On: pressing Sprint with the weapon out puts it away, as in the later games; keep holding it to run. Only where Sprint is not also the weapon action (guard, charge, aim): give that one an input of its own first. Off: Sprint does nothing with the weapon out, as in the game.", "켜짐: 무기를 꺼낸 상태에서 '질주'를 누르면 무기를 넣습니다. 이후 작품들과 같습니다. 계속 누르고 있으면 달립니다. '질주'가 무기 동작(가드, 차지, 조준)과 같은 입력이 아닐 때만 동작합니다. 먼저 무기 동작에 별도 입력을 지정하세요. 꺼짐: 원래 게임처럼 무기를 꺼낸 상태에서 '질주'는 아무것도 하지 않습니다."},
+        {"Sheathe weapon", "납도"},
