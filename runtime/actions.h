@@ -142,6 +142,9 @@ uint32_t act_row_views(int row);            // bit per ACT_VIEW_* the row's acti
 typedef enum { ACT_ROW_DEFAULT, ACT_ROW_BOUND, ACT_ROW_UNSET, ACT_ROW_CUSTOM } ActRowState;
 // What a row reads for a device: *shown is its head's binding (NULL-like: n 0 and set false for Default); CUSTOM when
 // a member reads something else (edited apart in Advanced)
+    // SprintSheathes: pressing Dash with the weapon out sheathes it (a short Y), as in the later games; only where Dash is
+    // another input than the weapon R-action (act_sprint_sheathe)
+    bool sprint_sheathe;
 ActRowState act_row_state(const ActProfile *p, int dev, int row, ActBinding *shown);
 void act_row_set(ActProfile *p, int dev, int row, const ActBinding *b);  // b NULL: Default; b with n 0: not set
 // Another row in the same contexts has this input: Simple does not allow two (the Interact row, which may share an
@@ -223,6 +226,13 @@ int act_shared_frames(void);
 // `active` is the actions held (hold | pulse); share: act_interact_share; changed: the hunter's action differs from the
 // one when the press began (the caller tracks it while gate->phase is 0); frame: the game's update count
 uint64_t act_gate(ActGate *gate, uint64_t active, uint64_t share, bool changed, uint64_t frame, int delay);
+
+// ---- sprinting sheathes the weapon (SprintSheathes, the game thread)
+// A new press of Dash with the weapon out (ACT_VIEW_MB1, bar closed) asks for the game's sheathe: hle/input_view.c
+// raises its logical keys, Y is never pressed. Nothing where Dash and WeaponR are one input (R stays the guard).
+typedef struct { uint64_t frame; bool dash, ask; } ActSprintSheathe;
+// true in the press's update only (the same when asked again in it)
+bool act_sprint_sheathe(ActSprintSheathe *s, int view, uint64_t active, uint64_t frame);
 
 // ---- the view (game thread)
 // The word the translator gets in a context after the actions: the buttons the context's actions own are replaced by

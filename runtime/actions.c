@@ -454,6 +454,7 @@ static char *read_file(const char *path) {
     buf[n] = 0;
     fclose(f);
     return buf;
+            else if (same_name(key, "SprintSheathes")) p->sprint_sheathe = parse_bool(val);
 }
 
 bool act_load(const char *path, ActProfile *p) {
@@ -508,6 +509,7 @@ bool act_save(const char *path, const ActProfile *p) {
         const char *nl = strchr(s, '\n');
         size_t len = nl ? (size_t)(nl - s) + 1 : strlen(s);
         const char *t = s;
+    if (p->sprint_sheathe) PUT("SprintSheathes=1\n");
         while (*t == ' ' || *t == '\t') t++;
         if (*t == '[') skip = actions_section(t + 1);
         if (!skip) memcpy(out + n, s, len), n += len;
@@ -785,6 +787,21 @@ int act_validate(const ActProfile *p) {
                                 v ? " for " : "", v ? weapon_names[v - 1] : ""), warnings++;
                         }
                 }
+
+bool act_sprint_sheathe(ActSprintSheathe *s, int view, uint64_t active, uint64_t frame) {
+    if (!prof_on || !prof.sprint_sheathe) {
+        s->dash = s->ask = false;
+        return false;
+    }
+    bool dash = active >> ACT_DASH & 1, weapon_r = active >> ACT_WEAPON_R & 1;
+    bool out = view == ACT_VIEW_MB1;  // (weapon out, the bar closed: not ACT_VIEW_BAR, the Prowler or no hunter)
+    if (frame != s->frame) {  // (a new update: a new press of Dash, with the weapon out and not the weapon R-action)
+        s->frame = frame;
+        s->ask = dash && !s->dash && out && !weapon_r;
+        s->dash = dash;
+    }
+    return s->ask;
+}
             }
         }
     {

@@ -74,6 +74,22 @@ static int g_var;               // weapon variant: 0 none seen, 1..15 the class 
 static uint64_t g_frame;        // frames the pad was updated
 static uint64_t g_var_frame, g_pl_frame, g_town_frame;
 static volatile bool g_dash_zr;
+// SprintSheathes (docs/GAME-ACTIONS.md). f_47ca28 sets the hunter's logical keys, the command tables start moves from
+// them. A Y press holds 0xd / 0xe (sheathe 0001:002, walking 0001:003). Valor has neither: 0x5c held while Y is
+// starts its stance (0001:276), 0x56 held while Y is not releases it.
+#define FN_PL_INPUT    0x47ca28u  // (player) input update: logical keys from the buttons
+#define PL_KEYS_HELD   0x1414u    // u32[4]: held logical keys
+#define KEY_SHEATHE    0xdu       // standing sheathe
+#define KEY_SHEATHE_MV 0xeu       // walking sheathe (stick pushed)
+#define PL_INPUT_FLAGS 0x2500u
+#define INPUT_FLAG_SHEATHE 0x20000u  // set by the game with the sheathe keys (meaning unknown)
+#define PL_STYLE_FLAGS 0x2502u    // u8: bit 2 Valor (the game's condition for key 0x5c)
+#define STYLE_VALOR    0x2u
+#define KEY_Y_HELD     0x55u      // held while Y is, as 0x5b
+#define KEY_Y_HELD2    0x5bu
+#define KEY_VALOR      0x5cu      // Valor sheathe stance
+#define KEY_Y_FREE     0x56u      // held while Y is not
+#define VALOR_HOLD     3          // updates: a Y tap's length (immediate sheathe, no stance)
 static volatile int g_weapon_pub = -1;
 static uint32_t g_act_st, g_act_no, g_player;
 static bool g_drawn;
@@ -113,6 +129,7 @@ static uint32_t spad(void) {
 
 bool input_view_dash_zr(void) { return g_dash_zr; }
 int input_view_weapon(void) { return g_weapon_pub; }
+static uint64_t g_sheathe_frame;  // frame of a pending SprintSheathes press (0: none)
 const char *input_view_context(void) {
     if (g_frame - g_pl_frame <= 3 && g_pl_frame) return "FIELD";
     if (g_frame - g_town_frame <= 3 && g_town_frame) return "TOWN";
@@ -144,6 +161,45 @@ static void player_update(Cpu *c) {
         g_bar = (g_bar_raw & 0xff) != 0;
     }
     fnhook_call_next(c, FN_PLAYER);
+}
+// SprintSheathes: the sheathe keys a Y press gives, without Y (Valor: a short hold). Dropped where a button press
+// would be: input wiped, quest state 5, weapon away, bar open.
+static void key_held(uint32_t pl, uint32_t key, bool on) {
+    uint32_t a = pl + PL_KEYS_HELD + (key >> 5) * 4, bit = 1u << (key & 31);
+    ST32(a, on ? LD32(a) | bit : LD32(a) & ~bit);
+}
+static int g_valor_left;      // updates left of the Valor hold
+static void pl_input(Cpu *c) {
+    uint32_t pl = c->r[0];
+    fnhook_call_next(c, FN_PL_INPUT);
+    if ((!g_sheathe_frame && !g_valor_left) || pl != g_player || g_pl_frame != g_frame) return;
+    bool dropped = g_wiped == pl || !LD8(pl + PL_DRAWN) || g_bar;
+    if (!dropped) {
+        uint32_t q = LD32(G_QUEST);
+        dropped = q && sane(LD32(q)) && call(c, FN_QUEST_STATE, LD32(q), 5, 0) == 1;
+    }
+    if (dropped) g_valor_left = 0;
+    if (g_sheathe_frame) {
+        bool fresh = g_frame - g_sheathe_frame <= 1;
+        g_sheathe_frame = 0;
+        if (fresh && !dropped) {
+            key_held(pl, KEY_SHEATHE, true);
+            key_held(pl, KEY_SHEATHE_MV, true);
+            ST32(pl + PL_INPUT_FLAGS, LD32(pl + PL_INPUT_FLAGS) | INPUT_FLAG_SHEATHE);
+            uint8_t style = LD8(pl + PL_STYLE_FLAGS);
+            g_valor_left = style & STYLE_VALOR ? VALOR_HOLD : 0;
+            if (g_log)
+                LOG("[actions] f%llu sprint sheathe: keys 0xd 0xe, +0x2502 %02x (%s)\n", (unsigned long long)g_frame,
+                    style, g_valor_left ? "Valor: a short hold" : "no hold");
+        }
+    }
+    if (g_valor_left > 0) {  // (as a held Y)
+        g_valor_left--;
+        key_held(pl, KEY_Y_HELD, true);
+        key_held(pl, KEY_Y_HELD2, true);
+        key_held(pl, KEY_VALOR, true);
+        key_held(pl, KEY_Y_FREE, false);
+    }
 }
 static void town_update(Cpu *c) {
     g_town_frame = g_frame;
@@ -226,6 +282,10 @@ static void tr_view(Cpu *c, int view, int slot, uint32_t fn) {
     g_in[slot] = in, g_out[slot] = out;
     c->r[1] = out;
     fnhook_call_next(c, fn);
+    if (slot == 0) {  // (SprintSheathes: pl_input raises it)
+        static ActSprintSheathe sheathe;
+        if (act_sprint_sheathe(&sheathe, view, active, g_frame)) g_sheathe_frame = g_frame;
+    }
     // the weapon's R-action, apart from Dash: a bit no pad button gives, in the gameplay word the hunter reads
     if (view != ACT_VIEW_MB2 && view != ACT_VIEW_TOWN) c->r[0] |= act_virtual_bits(active);
 }
@@ -360,6 +420,7 @@ void input_view_apply(void) {
         fnhook_set_outer(mappers[i], hle_register(name, mapper_fn[i]));
     }
     fnhook_set_outer(FN_TOWN_PAD, hle_register("inputview:town_pad", town_pad));
+    fnhook_set_outer(FN_PL_INPUT, hle_register("inputview:pl_input", pl_input));
     g_hooked = true;
     LOG("[actions] translators hooked\n");
 }

@@ -449,6 +449,8 @@ static inline const char *settings_text(int language, const char *english) {
         {"Touch camera speed", "Velocidad de la cámara táctil", "触屏视角灵敏度"},
         {"Touch controls opacity", "Opacidad de los controles", "触屏操作透明度"},
         {"Customize touch controls", "Personalizar controles táctiles", "自定义触屏操作"},
+        {"Sprint sheathes the weapon", "疾跑时收刀"},
+        {"On: pressing Sprint with the weapon out puts it away, as in the later games; keep holding it to run. Only where Sprint is not also the weapon action (guard, charge, aim): give that one an input of its own first. Off: Sprint does nothing with the weapon out, as in the game.", "开：持武器时按“疾跑”会收起武器，和后来的作品一样；继续按住即可奔跑。仅在“疾跑”与武器动作（防御、蓄力、瞄准）不是同一个输入时生效：请先为武器动作指定独立的输入。关：持武器时“疾跑”不做任何事，与原版游戏相同。"},
         {"Move and resize each button on the screen: drag a button, pinch or use - / + for its size, then Save.", "Mueve y cambia el tamaño de cada botón de la pantalla: arrastra un botón, pellízcalo o usa - / + para su tamaño, y luego Guardar.", "移动并调整屏幕上每个按钮：拖动按钮，双指缩放或用 - / + 调整大小，然后保存。"},
         {"3D resolution", "Resolución 3D", "3D 分辨率"},
         {"Low-end mode", "Modo gama baja", "低配模式"},
@@ -933,6 +935,8 @@ static inline const char *settings_text(int language, const char *english) {
         {"Minus button in town (-)", "Botón menos en el pueblo (-)", "城镇中的减号键（-）"},
         {"Dash (R)", "Correr (R)", "冲刺（R）"},
         {"Weapon R-action: guard, charge, aim (R)", "Acción R del arma: guardia, carga, apuntar (R)", "武器 R 操作：防御、蓄力、瞄准（R）"},
+        {"Sprint sheathes the weapon", "Correr envaina el arma", "冲刺时收刀"},
+        {"On: pressing Sprint with the weapon out puts it away, as in the later games; keep holding it to run. Only where Sprint is not also the weapon action (guard, charge, aim): give that one an input of its own first. Off: Sprint does nothing with the weapon out, as in the game.", "Sí: pulsar Correr con el arma desenvainada la guarda, como en los juegos posteriores; mantenlo pulsado para correr. Solo si Correr no es también la acción del arma (guardia, carga, apuntar): dale antes a esa una entrada propia. No: Correr no hace nada con el arma desenvainada, como en el juego.", "开：武器在手时按冲刺会把武器收起（与后续作品一致），继续按住就跑。仅在冲刺不是武器 R 操作（防御、蓄力、瞄准）时有效：请先给武器 R 操作单独绑一个键。关：武器在手时冲刺不做任何事，与游戏原版一致。"},
         {"Split Dash from weapon R-action", "Separar correr de la acción R del arma", "拆分冲刺与武器 R 操作"},
         {"On: Dash and the weapon's R-action (guard, charge, aim) are two actions you can put on two buttons. Binding Weapon R-action turns it on by itself. Off: they are one button, as in the game.", "Sí: correr y la acción R del arma (guardia, carga, apuntar) son dos acciones que puedes poner en dos botones. Asignar la acción R del arma lo activa solo. No: son un solo botón, como en el juego.", "开：冲刺与武器的 R 操作（防御、蓄力、瞄准）是两个操作，可分别放在两个按键上。为“武器 R 操作”绑定会自动开启此项。关：二者是同一个按键，与游戏原本一致。"},
         {"Layout", "Disposición", "布局"},
@@ -1089,3 +1093,5 @@ static inline const char *settings_text(int language, const char *english) {
         }
     return english;
 }
+        {"Sprint sheathes the weapon", "질주 시 납도"},
+        {"On: pressing Sprint with the weapon out puts it away, as in the later games; keep holding it to run. Only where Sprint is not also the weapon action (guard, charge, aim): give that one an input of its own first. Off: Sprint does nothing with the weapon out, as in the game.", "켜짐: 무기를 꺼낸 상태에서 '질주'를 누르면 무기를 넣습니다. 이후 작품들과 같습니다. 계속 누르고 있으면 달립니다. '질주'가 무기 동작(가드, 차지, 조준)과 같은 입력이 아닐 때만 동작합니다. 먼저 무기 동작에 별도 입력을 지정하세요. 꺼짐: 원래 게임처럼 무기를 꺼낸 상태에서 '질주'는 아무것도 하지 않습니다."},
