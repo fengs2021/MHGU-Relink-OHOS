@@ -1,0 +1,265 @@
+# 上游 MHGURecomp → ohos-port 同步评估（基线 0.20.5 → 0.22.0）
+
+> 评估对象：`fengs2021/MHGU-Relink-OHOS` 分支 `ohos-port`（当前工作树）
+> 上游：`morerokk/MHGURecomp` `master` @ `4fbcb55`，tag **0.22.0**（2026-12-10）
+> 本文只做判定与落地方案，不改代码。
+
+## 1. 前提与范围
+
+本仓库的上游同步点是 `871f161`（2026-11-28，"Android: less audio and stick delay"，0.20.5 开发线），
+记录在 [docs/PROVENANCE.md](PROVENANCE.md) 的「上游同步（0.20.2–0.20.5 增量，2026-11-28）」。
+用户所说的 "Sync Recomp 0.20.2-0.20.5 fixes and Android latency work" 就是这一次。
+
+从那之后上游又走了 **85 个提交**：
+
+```
+git -C MHGURecomp rev-list --count 871f161..upstream/master   # 85
+git -C MHGURecomp diff --shortstat 871f161..upstream/master   # 144 files, 12212 insertions(+), 663 deletions(-)
+```
+
+其中 53 个文件在本仓库根本不存在（Android Java、adrenotools/linkernsbypass、SGSR、server/ Go 等），
+真正要对撞的是 144 个中的 91 个：**21 个与基线完全相同**（可直接挑）、**27 个差异 ≤20 行**（小改）、
+**22 个 21–200 行**、**21 个 >200 行**（重冲突区）。
+
+> 行尾坑：上游这 16 个文件是 CRLF，本仓库是 LF —— `actions.c`、`dispatch.c`、`forge.c`、`hle/input.c`、
+> `hle/input.h`、`hle/input_view.c`、`host_input.c`、`kernel.c`、`main.c`、`nvn/maxwell/translate.c`、
+> `nvn/vulkan/device.c`、`nvn/vulkan/textures.c`、`nvn/vulkan/vk.h`、`rt.h`、`tests/test_actions.c`、`docs/STATUS.md`。
+> 直接 `git cherry-pick` 会得到"整文件改写"式冲突，见第 6 节的配方。
+
+## 2. 结论速览
+
+| 判定 | 含义 | 件数 |
+|---|---|---|
+| **A** | 直接可合（hunk 干净或新文件） | 19 |
+| **B** | 需手工适配（落点被 gu-native 分支改过，或要动设置三件套） | 28 |
+| **C** | 鸿蒙平台层自研（不是搬提交，是照上游做法在 `platform/ohos.c` 实现） | 5 |
+| **D** | 联机功能，落点在 Rust（`crates/mhgu-link` / `mhgu-hub`），C 侧只留界面 | 6 |
+| **E** | 不采用 / 延后（x86、Android 专属、桌面向） | 15 |
+| **M** | 合并提交，无独立内容 | 6 |
+| **DOC** | 仅文档 | 6 |
+
+其中 **7 个提交需要 `make gen`**（改动 gen.py PATCHES 或 dispatch/cpu.h，必须重生成 383 个游戏代码 .c 再重编游戏库）：
+`b109b1b`、`1373663`、`990f176`、`45caebe`、`f8d96a1`、`9feec74`、`e2258fa`。
+
+对鸿蒙最值钱的三块（都不是"顺手合一个提交"能拿到）：
+1. **写时跟踪**（`3b33fca`/`f79b42f`/`63228e0`/`16148eb`/`f461327`，C 类）：渲染器不再每帧哈希纹理、拷缓冲。
+   上游实测 buffer 拷贝从 160 MB/2s 降到 3.4 MB/2s、顶点缓存命中 572 次（原来 0）。鸿蒙走 mprotect 路线，
+   `runtime/platform/android.c` 已有一份现成实现可抄。
+2. **帧限速器**（`9ecf9ea` 的 `hle/limiter.c`，A 类可直接带）：消掉游戏限帧循环里每帧 1–2 ms 的忙等，
+   对手机是少一个大核常驻、降温和省电，属"延迟/功耗"同族。
+3. **启动与 mod 检查**（`c0c33f2`+`7920f93`+`c0b3079`，B 类）：直读模式下 romfs 逐文件 stat 是最慢的一环。
+
+## 3. 逐提交判定（85 条）
+
+| # | 提交 | 内容 | 判定 | 落点 / 适配要点 | 需 make gen |
+|---|---|---|---|---|---|
+| 1 | `b109b1b` | Critical Juncture 高帧率攻击窗口对齐 30fps | A | hle/atkstep.c、emtrace.c 与基线一致；host_input.c 里的调试 control 可略 | ✔ |
+| 2 | `5a4a8ca` | 着色器缓存单写者 + 源码哈希(CACHE_FORMAT 2) | B | 新增 plat_lock_file（platform.h）；exec.c 冲突大，按 hunk 挑 |  |
+| 3 | `691b617` | Sprint 收刀开关（默认关） | B | actions.c/h、hle/input_view.c + config/settings_panel/settings_locale 三件套 |  |
+| 4 | `dbf879a` | 独立 Sheathe 动作（默认不绑） | B | 同上（actions+input_view+设置） |  |
+| 5 | `19942ed` | 绑定 Menus 时自动开 ManageMenus（#479） | B | actions.c/h + 设置提示文本 |  |
+| 6 | `dff70e7` | 按住收刀等招式硬直结束 | B | actions.h、hle/input_view.c，纯逻辑 |  |
+| 7 | `4cdc5b5` | PR #492 合并提交 | M | 内容由 19942ed 带出 |  |
+| 8 | `237ebe2` | L3/R3 狩猎行不算菜单绑定 + 设置测试走位 | B | actions.c + tests/test_settings_panel.cpp |  |
+| 9 | `9be3dcf` | PR #491 合并提交 | M | 内容由 dbf879a/691b617 带出 |  |
+| 10 | `c093b54` | Valor 下 Sprint/收刀立即收（不再模拟 Y） | B | actions.h、hle/input_view.c |  |
+| 11 | `1f03c13` | Valor Sprint/收刀按 Y 点按播放架势 | B | 同上 |  |
+| 12 | `d8626fa` | JIT（实验）开关 | E | Relink 无 JIT（PROVENANCE 已明确不采） |  |
+| 13 | `589e6c0` | 游戏代码改用 SSE4.2(x86-64-v2) | E | x86 宿主专用；鸿蒙 aarch64 无关 |  |
+| 14 | `1373663` | 弩炮俯仰角按 30fps 缩放 + 鼠标瞄准 | A | 新增 hle/ballista.c（Relink 缺）＋gen.py PATCHES 0x4a1894；mousecam 手工 | ✔ |
+| 15 | `a87e858` | nonavx 分支合并提交 | M | — |  |
+| 16 | `3b33fca` | Linux 页写跟踪(userfaultfd+PAGEMAP_SCAN)+CPU 日志 | C | 鸿蒙照 android.c 的 mprotect 版实现 plat_written_pages |  |
+| 17 | `c259989` | linux.c 无警告 | E | linux 平台噪声 |  |
+| 18 | `f79b42f` | 同步 userfaultfd 写跟踪 + plat_pread_guest | C | plat_pread_guest/plat_write_watch_mode 要在 ohos.c 补 |  |
+| 19 | `2f5d969` | PR #501 合并提交 | M | — |  |
+| 20 | `735e9f8` | gitignore 忽略旁路构建目录 | A | 一行 |  |
+| 21 | `9ecf9ea` | 安卓性能低垂果实：FXAA 默认关/帧限速器/音频混音 | B | hle/limiter.c 可整文件带入（新模块）；services/audio.c 手工；FXAA 默认值鸿蒙也建议 Off |  |
+| 22 | `63228e0` | 旧内核/安卓写跟踪 | C | 同 3b33fca |  |
+| 23 | `16148eb` | 写跟踪再改进 | C | 同 3b33fca |  |
+| 24 | `bdf0231` | 游戏代码 -O2 | A | Makefile/鸿蒙构建脚本确认 -O2 即可 |  |
+| 25 | `33bc627` | 延迟补偿只信可信的命中报告 | B | net/hitsync.c、hle/equipcheck.c 几乎原样（ldn.c 侧另说） |  |
+| 26 | `931a691` | forge mod 设置写不出去 | B | forge.c/overlay.cpp/services/fs.c |  |
+| 27 | `f461327` | 安卓改 mprotect 写跟踪（0.21.0 花屏根因） | C | 这份实现就是鸿蒙要抄的模板 |  |
+| 28 | `7920f93` | mod 归档检查结果缓存（启动提速） | B | arcmerge.c 几乎原样；romfs.c 手工 |  |
+| 29 | `c0c33f2` | 开局加载时间优化（安卓尤其） | B | romfs.c 大改 + 新增 plat_list_dir；直读模式收益大 |  |
+| 30 | `2e2e877` | STATUS: romfs.bin 需求 | DOC | 仅文档 |  |
+| 31 | `56a3b60` | 左右摇杆死区设置（替换固定 9%） | B | config/config_store/host_input + 设置行 |  |
+| 32 | `170b42e` | 菜单表：实机学到的条目 | A | hle/menuptr_table.h 直接覆盖 |  |
+| 33 | `55db2e9` | FSR：迟到的 3D 留在场景里（斩龙翼膜） | A | fsr.c 单点 + exec.c 单处 hunk |  |
+| 34 | `98e8dc3` | 选择窗口读哪个手柄 | B | host_input.c + 设置；鸿蒙只有 Kit 单路，价值中等 |  |
+| 35 | `119c95f` | 4K 下 HUD 纵向接缝（#506） | A | exec.c 单处 hunk |  |
+| 36 | `78fb362` | Prowler 回旋镖瞄准与 WeaponR 拆分（#499） | B | hle/input_view.c 逻辑 |  |
+| 37 | `990f176` | 返回地址检查日志（#stack） | B | dispatch.c/cpu.h + gen.py；gen 后重生成 | ✔ |
+| 38 | `45caebe` | 返回检查再加栈指针 | B | 同上 | ✔ |
+| 39 | `0ecc61e` | R+X+A 单键组合（ChordRXA） | B | actions.c/h、input_view.c、设置行 |  |
+| 40 | `0ca9e4d` | 长按左键采集/锻造 | B | hle/rewardbox.c 原样 + config/host_input |  |
+| 41 | `602aaf1` | 解释器栈帧异常日志 | A | interp.c 仅 2 行差异 |  |
+| 42 | `c65aefe` | Forge 菜单键可改绑/小键盘 0 当 Insert | E | 键鼠桌面向 |  |
+| 43 | `4520018` | 手柄震动 250ms 超时自动停（#520） | B | hle/input.c + host_input.c；鸿蒙需先接 vibrator |  |
+| 44 | `af83d2d` | 断线日志带时间与调用栈 | D | net/ldn.c 已是 Rust 桥，落在 crates/mhgu-link + C 界面 |  |
+| 45 | `3876307` | 双屏桌面窗口（#518） | E | 手机单屏，延后 |  |
+| 46 | `350543b` | forge-first 推荐文档 | DOC | 文档 |  |
+| 47 | `f8d96a1` | DE 村任务加载修复 | B | dispatch.c/villagehub.c/interp.c，dispatch 手工对齐；gen | ✔ |
+| 48 | `9feec74` | 某些 mod 下启动崩溃修复 | B | dispatch.c/interp.c；gen | ✔ |
+| 49 | `c797afe` | 两条金手指改同一字时告警 | A | cheats.c（29 行差异） |  |
+| 50 | `b7bdb71` | 一对金手指只报一次 | A | cheats.c |  |
+| 51 | `71b31f1` | 日志加时间戳 | B | 需先引入 runtime/log.c/.h（Relink 现无此文件） |  |
+| 52 | `9dd7909` | 水龙出水跳跃按 30fps 弧线 | A | hle/emjump.c、emtrace.c 完全一致 |  |
+| 53 | `4d2afd1` | RADV 深度 pass 程序切换加屏障（#232） | A | exec.c/device.c 小 hunk；鸿蒙 GPU 无关但无害 |  |
+| 54 | `0a95aee` | Linux X11 优先进 Steam/Steam Input 打标 | E | 桌面 Linux 专用 |  |
+| 55 | `c0b3079` | Partial Archives 支持（nativeNX/partial） | B | romfs.c 大改 + forge.c 小改；高清材质 mod 用户价值高 |  |
+| 56 | `7d681a1` | 村内走路抖动（缓存归档版） | E | 被 2011885 取代 |  |
+| 57 | `a740912` | PR #532 合并提交 | M | — |  |
+| 58 | `2011885` | 村内走路抖动（内存内修复 FixWalkCycle） | A | 新增 hle/walkcycle.c（Relink 缺）+ 设置行 |  |
+| 59 | `2a411a9` | 气刃大回旋最后一击回归 30fps 判定 | A | atkstep.c/dummy.c 小 hunk |  |
+| 60 | `77c0cb3` | 截图成功提示浮现 | E | 桌面向（F12）；手机可延后 |  |
+| 61 | `82722fd` | 提示停留时间可自定 | E | 同上 |  |
+| 62 | `e2258fa` | 阿克托尔尾扫不再疯狂旋转（#442） | A | emturn.c 一致 + gen.py PATCHES 0x103e0d0 | ✔ |
+| 63 | `207a7d5` | 千刃龙/雌火龙母子投掷高度（#442） | A | emjump.c/emtrace.c 一致 |  |
+| 64 | `6025db1` | FAQ 页 | DOC | 文档 |  |
+| 65 | `4d07a89` | FAQ 链接修复 | DOC | 文档 |  |
+| 66 | `9e1c4a8` | 链接 MHXX recomp | DOC | 文档 |  |
+| 67 | `fc6f465` | FAQ 加日文条目 | DOC | 文档 |  |
+| 68 | `f6ad442` | 安卓自定义 Vulkan 驱动（Turnip 等） | E | linker namespace/adrenotools；鸿蒙不适用 |  |
+| 69 | `1b3f414` | NVN 命令缓冲余量 + 峰值日志（#537） | A | cmdbuf.c 完全一致 + exec.c 小 hunk |  |
+| 70 | `2737d52` | dummy 调试特性 | A | 调试工具，可选 |  |
+| 71 | `ae43a37` | 自动踢作弊者（实验） | D | config + ldn + hub，Rust 侧重写 |  |
+| 72 | `1eb0692` | 相机按键（CameraLeft/Right/Up/Down） | B | actions/mousecam/设置；触屏也有用 |  |
+| 73 | `4447799` | FSR FP16 开关（#529） | A | device.c 单点 |  |
+| 74 | `6c81cb8` | 好友开关触发保存 | D | 设置面板 Friends 段（好友在 Rust 侧） |  |
+| 75 | `88655b4` | 勿扰/隐身/集会所邀请 | D | PRESENCE 状态字节 + Rust hub |  |
+| 76 | `cdede54` | hub 端把隐身玩家从应答里去掉 | D | crates/mhgu-hub |  |
+| 77 | `2a1dd7c` | 安卓 import 请求路由修正 | E | Android Java 循环 |  |
+| 78 | `cf9d9a2` | 驱动崩溃后自动回退系统驱动 | E | 安卓驱动；守卫思路可借鉴 |  |
+| 79 | `eba0be8` | 兼容模式（ASTC/边框色/时间线信号量/robustness2） | B | device.c/textures.c/exec.c；鸿蒙 GPU 杂，价值高 |  |
+| 80 | `e8fb443` | 守卫只在真正呈现后解除 | E | 安卓驱动 |  |
+| 81 | `d397eab` | 无 int64 的着色器翻译（#535） | B | translate.c/exec.c 大改；部分鸿蒙 GPU 有用 |  |
+| 82 | `87da286` | PR #539 合并提交 | M | — |  |
+| 83 | `5db50e7` | 自定义驱动收尾 | E | 安卓 |  |
+| 84 | `7ad1480` | 按代码直接进集会所（Join by code） | D | 新增 hle/autojoin.c + 游戏网络请求队列；联机用户价值高 |  |
+| 85 | `4fbcb55` | Discord RPC 用游戏里的怪物/地图名 | E | 手机端无 Discord |  |
+
+## 4. 鸿蒙平台层缺口（`runtime/platform/ohos.c`）
+
+| hook | 上游用途 | 本仓库现状 | 归属提交 |
+|---|---|---|---|
+| `plat_written_pages()` | 告诉渲染器哪些 guest 页被 CPU 写过（省掉全量哈希/拷贝） | 存在但恒返回 -1（"无跟踪"） | `3b33fca` `f79b42f` `f461327` |
+| `plat_write_watch_mode()` | 日志里报跟踪模式与缺页次数 | 无此函数 | `f79b42f` |
+| `plat_pread_guest()` | 跟踪开启后，文件读入 guest 内存要经宿主缓冲 | 无此函数 | `f79b42f` |
+| `plat_lock_file()` | 同一目录只允许一个进程写 `cache/programs.src` | 无此函数 | `5a4a8ca` |
+| `plat_list_dir()` | 一次列目录拿 name/kind/size/mtime，替代逐文件 stat | 无此函数 | `c0c33f2` |
+
+补充两条与这批提交同族、但落点在别处的：
+
+- **音频延迟**：游戏混音走 `runtime/services/audio.c` 的 SDL 流 → 鸿蒙实际缓冲由
+  `ohos/sdl3-ohos-overlay/SDL3-3.4.18/src/audio/ohos/SDL_ohosaudio.c` 决定（latency mode / 每次回调帧数）。
+  上游 0.20.5 的 "less audio delay" 已在基线里，但**鸿蒙侧的 buffer 参数还没有对齐上游的量级**，
+  这是"能继续合"的部分里最直接受益的一项（改 SDL 后端，不需要碰 runtime）。
+- **震动**：`4520018`（震动 250 ms 超时停止）在 `hle/input.c` 层可直接合，
+  但鸿蒙侧目前没有 vibrator 桥（`ohos/native-bridge` 里没有任何 vibrat 相关调用），要先接通才有意义。
+
+## 5. 建议的落地批次
+
+### 批次 0：准备（不改功能）
+```bash
+cd MHGU-Relink
+git switch -c sync/recomp-0.22 ohos-port
+git remote add recomp /mnt/d/Users/liqih/Documents/deepseek-harness/default-workspace/MHGURecomp
+git fetch recomp refs/remotes/upstream/master:refs/heads/recomp-0.22
+git config core.autocrlf false
+```
+
+### 批次 1：游戏逻辑 19 个 A（先做，风险最低，收益立刻能玩到）
+高帧率判定族：`b109b1b` → `2a411a9` → `e2258fa` → `207a7d5` → `9dd7909` → `2737d52`（顺序不可乱，2a411a9 修的就是 b109b1b 的副作用）
+崩溃/稳定性：`f8d96a1` → `9feec74` → `990f176` → `45caebe` → `602aaf1`
+渲染小修：`55db2e9`、`119c95f`、`4447799`、`4d2afd1`、`1b3f414`
+其它：`1373663`（弩炮）、`2011885`（村内走路）、`c797afe`+`b7bdb71`（金手指告警）、`170b42e`（菜单表）、`735e9f8`、`bdf0231`
+这七个 gen 提交一起做，只跑一次 `make gen`。
+
+### 批次 2：平台层（C，性能）
+1. `f461327` + `android.c` 的 mprotect 引擎 → 在 `ohos.c` 实现 `plat_written_pages`/`plat_write_watch_mode`，
+   并补 `plat_pread_guest`（romfs/fs 读入 guest 内存的路径要跟着改，即 `f79b42f` 的 `romfs.c`/`services/fs.c` 部分）。
+2. `plat_lock_file`（`5a4a8ca`）→ 着色器缓存单写者。
+3. `plat_list_dir`（`c0c33f2`）→ romfs 一次列目录。
+4. `hle/limiter.c`（`9ecf9ea`）整文件带入 + `mods.h` 注册。
+5. SDL_ohosaudio 缓冲/延迟模式对齐。
+
+### 批次 3：设置类 12 个 B 合成一次改
+`56a3b60`（死区）、`98e8dc3`（选设备）、`691b617`/`dbf879a`/`19942ed`/`237ebe2`/`0ecc61e`（动作）、
+`1eb0692`（相机键）、`2011885` 的设置行、`eba0be8`（兼容模式开关）、`71b31f1`（日志时间戳）
+→ 一次改完 `config.c/.h` + `config_store.c` + `settings_panel.cpp` + `settings_locale*.h`，
+避免 12 次重编设置面板（`settings_panel.cpp` 与基线差 3862 行，是本仓库最大的冲突面）。
+
+### 批次 4：渲染与 mod 数据路径
+`5a4a8ca`（缓存哈希）、`7920f93`+`c0c33f2`+`c0b3079`（加载与 Partial Archives）、`eba0be8`+`d397eab`（兼容模式）。
+
+### 批次 5：联机（Rust 侧）
+`33bc627`（信任判定，C 侧可先合）、`af83d2d`（断线日志）、`7ad1480`（Join by code）、
+`88655b4`+`cdede54`（勿扰/隐身）、`ae43a37`（自动踢）、`6c81cb8`（好友开关保存）。
+
+## 6. 执行配方（含 CRLF 处理）
+
+```bash
+cd MHGU-Relink
+# 1) 目标提交先打成 patch（git am 默认剥 CR，正好解决 16 个 CRLF 文件的整文件冲突）
+git format-patch -o /tmp/sync0220 871f161..recomp-0.22 --no-renames
+# 2) 逐个应用，冲突用三方合并
+git am -3 --no-keep-cr /tmp/sync0220/0001-*.patch
+git am --show-current-patch | head -50     # 看冲突
+git checkout --theirs <file>  # 或手工解决
+git am --continue
+# 3) 不要的提交（E/M 类）直接跳过
+git am --skip
+```
+
+判定 hunk 真伪差异时用 `git diff -w --ignore-blank-lines`，避免被行尾/缩进噪声骗。
+需要 `make gen` 的提交合完后统一：
+
+```bash
+make gen GAME=<自己的 dump 目录>       # 重生成 383 个 .c
+make -j$(nproc)                        # PC 侧先验
+```
+
+鸿蒙侧构建树是**副本**（`/root/build/relink`，无 .git），合完必须同步过去再出包：
+
+```bash
+rsync -a --delete MHGU-Relink/runtime/ /root/build/relink/runtime/
+rsync -a MHGU-Relink/tools/ MHGU-Relink/docs/ /root/build/relink/
+/root/build/relink/ohos/scripts/build-hap.sh   # 或工作区 scripts/build-mhgu-ohos.sh
+```
+
+## 7. 验证清单
+
+| 层 | 命令 | 期望 |
+|---|---|---|
+| 单元 | `make test-actions test-settings test-settings-locale test-cheats test-engine-modules test-settings-panel` | 全绿 |
+| 编译 | `make runtime-objs`、`make -j` | 无新警告/错误 |
+| 生成 | `make gen` 后 `git status generated/` | 只有预期文件变化 |
+| 鸿蒙 | `scripts/build-mhgu-ohos.sh` → `ohos/scripts/build-hap.sh` | `libmhgucore.so`/`libmhgugame.so` 链接零 undefined |
+| 运行 | 60fps 打一场斩龙/黑狼鸟；村内走路；HD 材质 mod 启动计时 | 高帧率判定与 30fps 一致；启动时间下降 |
+
+## 8. 不采用清单（附理由）
+
+| 提交 | 理由 |
+|---|---|
+| `d8626fa` JIT 开关 | 本仓库无 JIT（PROVENANCE 明确不采 `fe2d11a`/`6b048fa`） |
+| `589e6c0` SSE4.2 构建 | x86 宿主专用 |
+| `c259989`、`0a95aee` | linux.c / X11 桌面专用 |
+| `c65aefe`、`77c0cb3`、`82722fd` | 键鼠/桌面截图向，手机可延后 |
+| `3876307` 双屏桌面窗口 | 手机单屏 |
+| `f6ad442`、`cf9d9a2`、`e8fb443`、`5db50e7`、`2a1dd7c` | Android 自定义驱动链（adrenotools/linker ns/Java） |
+| `7d681a1` | 被 `2011885` 取代 |
+| `4fbcb55` | Discord RPC，手机端无客户端 |
+
+## 9. 证据与复现
+
+```bash
+UP=/mnt/d/Users/liqih/Documents/deepseek-harness/default-workspace/MHGURecomp
+git -C $UP log --oneline 871f161..upstream/master        # 85 条
+git -C $UP diff --name-only 871f161..upstream/master      # 144 个文件
+# 逐文件与本仓库对比（已剔除行尾噪声）
+cat ../build/mhgu/sync-0220/file-overlap2.tsv             # path / in|absent / 差异行数
+cat ../build/mhgu/sync-0220/commit-profile.tsv            # 逐提交冲突画像
+```
+
+中间产物：`build/mhgu/sync-0220/`（`file-overlap2.tsv`、`commit-profile.tsv`、`bodies.txt`、`table.md`）。
