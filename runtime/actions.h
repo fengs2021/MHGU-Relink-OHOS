@@ -144,7 +144,7 @@ uint32_t act_row_views(int row);            // bit per ACT_VIEW_* the row's acti
 typedef enum { ACT_ROW_DEFAULT, ACT_ROW_BOUND, ACT_ROW_UNSET, ACT_ROW_CUSTOM } ActRowState;
 // What a row reads for a device: *shown is its head's binding (NULL-like: n 0 and set false for Default); CUSTOM when
 // a member reads something else (edited apart in Advanced)
-    // SprintSheathes: pressing Dash with the weapon out sheathes it (Valor: no stance), as in the later games; only where Dash is
+    // SprintSheathes: pressing Dash with the weapon out sheathes it (Valor: a Y tap's stance), as in the later games; only where Dash is
     // another input than the weapon R-action (act_sprint_sheathe)
     bool sprint_sheathe;
 ActRowState act_row_state(const ActProfile *p, int dev, int row, ActBinding *shown);
