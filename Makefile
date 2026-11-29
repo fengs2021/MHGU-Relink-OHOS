@@ -21,7 +21,10 @@ CXX      := clang++
 LINKER   ?= -fuse-ld=lld
 # AVX2 + FMA (Haswell or newer)
 GENARCH  ?= -march=x86-64-v3
-GENFLAGS := -O1 -fno-strict-aliasing -ffp-contract=off -fno-math-errno -Wno-return-type -Wno-unused-label \
+# -O2 (upstream bdf0231): 3 copies of quest 101 sharing one 9800X3D core drew 298 fps in all against 248 at -O1.
+# Guest loads are plain C reads (cpu.h LD32...): a guest spin-wait on a flag without a barrier could be hoisted out of
+# its loop, so a new hang that -O1 doesn't show points here first
+GENFLAGS := -O2 -fno-strict-aliasing -ffp-contract=off -fno-math-errno -Wno-return-type -Wno-unused-label \
             -Wno-parentheses-equality -Wno-unused-value -fvisibility=hidden -Iruntime $(GENARCH)
 
 GEN_SRC  := $(strip $(wildcard $(GEN)/main/*.c) $(wildcard $(GEN)/sdk/*.c))
