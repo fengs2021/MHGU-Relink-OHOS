@@ -51,6 +51,10 @@ typedef enum {
 // ACT_VIEW_HUNT_ANY when that is not known or does not apply (the Prowler, no hunter on screen): both press A.
 enum { ACT_VIEW_MB1, ACT_VIEW_MB2, ACT_VIEW_TOWN, ACT_VIEWS };
 #define ACT_VIEW_SHEATHED ACT_VIEWS
+    // a hunt: R + X + A as the game reads the three pressed together (no button: hle/input_view.c sets what the game's
+    // input update sets for them): with the weapon away the stationary draw (Long Sword spirit draw, a shield's guard)
+    // also while moving, with it out the Lance's charge and the like
+    ACT_CHORD_RXA,
 #define ACT_VIEW_HUNT_ANY (ACT_VIEWS + 1)
 // OR-ed into a hunt view for act_view: the hunter's item bar is open (L held). A and Y then come only from ItemBarRight /
 // ItemBarLeft and every other action that delivers them is silent: state-scoped actions (actions.c, scopes[])
@@ -242,6 +246,9 @@ bool act_sprint_sheathe(ActSprintSheathe *s, int view, uint64_t active, uint64_t
 // The Sheathe action: true in the update of a new press with the weapon out (ACT_VIEW_MB1)
 typedef struct { uint64_t frame; bool held, ask; } ActSheatheKey;
 bool act_sheathe_key(ActSheatheKey *s, int view, uint64_t active, uint64_t frame);
+// ChordRXA: true in the update of a new press in a hunt, weapon out or away (ACT_VIEW_MB1 / ACT_VIEW_SHEATHED), the bar
+// closed
+bool act_chord_rxa(ActSheatheKey *s, int view, uint64_t active, uint64_t frame);
 
 // ---- the view (game thread)
 // The word the translator gets in a context after the actions: the buttons the context's actions own are replaced by
