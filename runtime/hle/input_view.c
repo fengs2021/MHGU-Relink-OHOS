@@ -405,9 +405,13 @@ uint32_t input_view_window_press(uint32_t press) {
     if (press & ACT_VBIT_WEAPON_R) press = (press & ~ACT_VBIT_WEAPON_R) | g_kc_real;
     return press;
 }
-// The held word the R-role hold timer reads: with the weapon out, WeaponR is the real bit for the local hunter.
+// The held word the R-role hold timer reads: with the weapon out, WeaponR is the real bit for the local hunter. The
+// Prowler counts as weapon out: it has no weapon to draw (its drawn byte stays 0), and its mapper reads the timer with
+// the weapon's R (R held past 18 frames, the boomerang's aim), as does the tap test; Dash's R left in the timer never
+// aimed (#499). (game thread: tools/gen.py PATCHES)
 uint32_t input_view_weapon_held(uint32_t pl, uint32_t held) {
-    if (!g_on || !g_split || !(LD8(pl + 0x13ccu) & 1) || !LD8(pl + 0x114cu)) return held;
+    if (!g_on || !g_split || !(LD8(pl + 0x13ccu) & 1)) return held;
+    if (!LD8(pl + 0x114cu) && g_weapon_pub != CLS_PROWLER) return held;
     return (held & ~(g_kc_real | ACT_VBIT_WEAPON_R)) | (held & ACT_VBIT_WEAPON_R ? g_kc_real : 0);
 }
 
