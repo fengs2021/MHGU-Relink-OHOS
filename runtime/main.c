@@ -85,6 +85,7 @@ static void boot(const char *root) {
     if (!gamelib_load(why, sizeof why)) game_lib_failed(why);
 #else
     if (!gamelib_load(why, sizeof why)) {
+    emjump_init();  // (Plesioth's hop out of the water on the 30 fps arc: runtime/hle/emjump.c)
         rt_blame(EXIT_CANT_START);  // (the game's library is missing or doesn't fit this build)
         FATAL("%s\n", why);
     }
