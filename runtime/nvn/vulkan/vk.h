@@ -43,7 +43,7 @@ typedef struct {
     VkPipelineCache pcache;
     VkSemaphore timeline;      // value = last completed submission number (none on a Vulkan 1.1 driver: fences, exec.c)
     bool api12, has_timeline;  // the device works as Vulkan 1.2 or later; it has timeline semaphores
-    bool bias_sync;            // RADV: a barrier where a depth-only pass's polygon offset / polygon state changes (exec.c draw)
+    bool bias_sync;            // RADV: a barrier where a depth-only pass's program / polygon offset / polygon state changes (exec.c draw)
     bool no_poll;              // never ask the driver whether work is done (submissions use fences: exec.c fence thread)
     bool mirror_clamp;         // the mirror-clamp sampler mode can be used
     VkCommandPool pool;        // render thread only
