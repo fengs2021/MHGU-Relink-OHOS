@@ -1,107 +1,63 @@
-# MHGU Relink
-我们即将重构 Relink，以 MHGURecomp 最新版本为基底，迁移 Rust 联机层（待定可能直接沿用上游原版）与服务端（Rust 重构的 hub-server 带有联邦功能百分百保留）；使用干净基线，不沿用 gu-native 触控逻辑，后续重新开发类似崛起风格的触控。
+# MHGU Relink OHOS
 
-**Monster Hunter Generations Ultimate（Switch 1.4.0）的 PC / Android 原生重编译版，加上 Rust 联机与模拟器 Crossplay。**
+**Monster Hunter Generations Ultimate（怪物猎人XX / MHGU）静态重编译版的 HarmonyOS（鸿蒙 / OpenHarmony NEXT）原生移植。**
 
-游戏原本的 32 位 ARM 代码由本项目静态翻译成 C，再由同一份宿主运行时在 Vulkan 上执行；Switch 的系统服务、
-NVN 图形 API、音频与媒体库都由运行时重新实现；PC/Android 均支持原生 HDR 输出。联机层用 Rust 重写，支持局域网、互联网 hub，以及和
-Ryujinx / suyu 模拟器互通。
+> Switch 1.4.0 的 32 位 ARM 游戏代码由上游静态翻译成 C，本项目让同一份运行时在鸿蒙手机的 aarch64 Vulkan 上原生执行——**不是模拟器、不是安卓兼容层、不是云游戏**。
 
-**本仓库不包含任何游戏代码、ROM、密钥、存档或 APK。** 游戏代码由玩家用自己的 `exefs` / `romfs` 在本机生成。
+基于上游 [MHGU-Relink](https://github.com/a3905579045-alt/MHGU-Relink)（MIT）。本分支 = 上游 PC/Android 工程 + HarmonyOS 原生平台桥接。
 
-## 文档
+## 下载安装
 
-| 文档 | 内容 |
+→ [Release 页面下载 HAP](https://github.com/fengs2021/MHGU-Relink-OHOS/releases)（`MHGU-OM-*.hap`）
+
+- 适用：HarmonyOS NEXT 手机（arm64，API 21+），开启开发者模式允许侧载
+- **不含任何游戏数据**：需自购 Switch 版怪物猎人XX，自行提取 `exefs/` 与 `romfs/`
+- 首次启动：App 内依次选择「游戏数据文件夹」（含 exefs/romfs 的目录）和「配置文件夹」（存档/设置存这里），然后导入游戏文件（一次性，约几分钟）
+- 之后从沙箱直读，romfs 12.9GB 加载约 6 秒
+
+## 已实现（鸿蒙原生）
+
+| 能力 | 实现方式 |
 |---|---|
-| [docs/pc.md](docs/pc.md) | PC 版安装、控制、设置、模组、从源码构建 |
-| [docs/android.md](docs/android.md) | Android 安装、游戏文件、存档导入导出、排错 |
-| [docs/online.md](docs/online.md) | 局域网、hub 服务器、联邦、Ryujinx / suyu Crossplay、混合 hub |
-| [docs/FEDERATION.md](docs/FEDERATION.md) | Hub 服务器联邦：配置、MHGF 协议、代理加入与 UDP 桥、限制 |
-| [docs/CROSSPLAY-zh-CN.md](docs/CROSSPLAY-zh-CN.md) | Crossplay 选项与端口速查 |
-| [docs/HDR.md](docs/HDR.md) | 原生 HDR 输出与 HDR 分析 |
-| [docs/MODS-zh-CN.md](docs/MODS-zh-CN.md) | Android 模组导入格式与兼容范围 |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 项目结构、构建、测试与开发约定 |
-| [docs/ENCYCLOPEDIA.md](docs/ENCYCLOPEDIA.md) | 内置 MHGU 百科：怪物、道具、任务、装备资料与图标，中英文查看 |
-| [docs/PROVENANCE.md](docs/PROVENANCE.md) | 两个原项目的合并来源与验证记录 |
+| 图形渲染 | XComponent → OHNativeWindow → VkSurfaceKHR（`VK_OHOS_surface`），原生 Vulkan |
+| 音频 | OHAudio C API：帧对齐回调、16 槽环形缓冲、暂停恢复 Flush；实测延迟约 0.2 秒且无卡顿 |
+| 手柄 | HarmonyOS GameControllerKit（API 21+）→ SDL 虚拟 Xbox 手柄；游戏内显示 Xbox 按键提示 |
+| 文字输入 | HarmonyOS InputMethod C API 直连系统输入法，游戏内输入名字直接弹系统键盘 |
+| 触屏按键 | 上游完整虚拟按键系统：布局编辑器（长按设置按钮）+ 21 套武器预设，与 Android 版一致 |
+| 文件夹/授权 | System File Picker + `OH_FileShare` 持久化授权（卸载重装不掉授权）；配置/存档与配置文件夹双向同步 |
+| 云同步 | 坚果云 WebDAV 上传/下载存档 |
+| 界面 | 沉浸式全屏（无导航条白条）；返回键关闭游戏内设置面板；自动横屏 |
+| 游戏内容 | 上游 15 个 Forge 模组、内置百科、Rust 联机层全部继承 |
 
-## 目录
+## 为什么是「原生移植」
+
+- 游戏代码是静态重编译的原生 aarch64 机器码，运行时直接调用鸿蒙系统 API（Vulkan / OHAudio / GameControllerKit / InputMethod / FileShare），**全程不经过 Android 兼容层**。
+- SDL3 3.4.18 增加了本仓库自写的 OHOS 视频/音频后端（`ohos/sdl3-ohos-overlay/`）。
+
+## 仓库结构
 
 | 路径 | 内容 |
 |---|---|
-| `runtime/` | 共享 C 运行时：guest 内核/`svc`、HLE、NVN→Vulkan、音频、媒体库、设置菜单、`net/ldn.c` |
-| `tools/` | 游戏翻译器（`gen.py`、`lifter.py`、`neon.py`、`nso.py`）、`build_game.py`（Android）、`build_game_windows.py`（Windows DLL） |
-| `crates/mhgu-link*` | Rust 联机核心：协议、link 客户端、C FFI、hub 服务器；联机兼容目标为 MHGURecomp |
-| `crates/mhgu-crossplay` | RyuLdn 客户端/服务器、suyu 房间客户端/服务器、混合 hub、C FFI |
-| `crates/mhgu-hub` | 互联网 hub 服务器 + 无依赖 Web UI |
-| `native/`、`android/` | Android CMake/NDK 构建与 Gradle 工程 |
-| `deps/` | Android 依赖构建脚本（SDL3、shaderc、FFmpeg） |
-| `updater/`、`packaging/` | PC 自动更新、Arch/Windows 打包与 systemd unit |
-| `tests/` | 不需要游戏文件即可运行的测试 |
+| `runtime/` | 上游共享运行时；`runtime/platform/ohos.c` 为鸿蒙平台层（guest 窗口、缺页处理、pread） |
+| `ohos/mhgu-hap/` | HarmonyOS 应用工程（ArkTS 页面、EntryAbility、资源/图标） |
+| `ohos/native-bridge/` | native 桥接层：NAPI、GameControllerKit、InputMethod、compat |
+| `ohos/sdl3-ohos-overlay/` | SDL3 OHOS video/audio 后端补丁 |
+| `ohos/README.md` | 鸿蒙移植详细说明与构建方式 |
+| `ohos/build-scripts/` | 构建/签名/装机脚本（含本机路径的脚本不公开） |
+| 其余目录 | 上游 MHGU-Relink 原样保留（PC/Android 工程、Rust 联机、模组、文档） |
 
-## 快速开始（PC）
+## 致谢
 
-```sh
-# 1) Rust 库
-cargo build --release -p mhgu-link-ffi -p mhgu-crossplay
+- **[MHGU-Relink](https://github.com/a3905579045-alt/MHGU-Relink)**（MEKCCK，MIT）与其上游 **MHGURecomp**（Rokk，MIT）、**gu-native 0.1.5**（MIT）、**LAS Recomp**（MIT）——静态重编译运行时、联机层、触屏按键系统与模组；原始声明见 `THIRD_PARTY_NOTICES` 与 `docs/PROVENANCE.md`。
+- **[libsdl-org/SDL](https://github.com/libsdl-org/SDL)** SDL3 3.4.18（MIT）——本仓库以 overlay 形式提供鸿蒙后端。
+- **华为 OpenHarmony**：OHAudio、GameControllerKit、InputMethod、FileShare、Vulkan OHOS surface 等系统 API。
+- **模组作者**：CraftWheel / KatLib / BetterBox / 猎人百科 / FF14 伤害数字 / 自动调和 / 猫饭锁定 / Key Quest Markers / Progressive Sharpen 等（随上游分发）。
+- **NX2Harmony** 等鸿蒙原生移植先行者——guest 窗口映射与 XComponent 接入的参考。
 
-# 2) 游戏代码 + 运行时（GEN=翻译产物，GAME=含 exefs/ 与 romfs/ 的目录）
-make gen GAME=<dump>
-make -j12 GEN=<gen> GAME=<dump> FFMPEG=system
-# 产物：build/mhgugame.so（Windows：build/mhgugame.dll）、obj/gamelib.id
+## 免责声明
 
-# 3) 把游戏库放到程序旁边，然后运行
-cp build/mhgugame.so build/        # Windows：复制 build/mhgugame.dll
-cd build && ./mhgu-relink <游戏目录>
-```
-
-生成游戏代码、`.so` / `.dll` / `.id` 的区别与 Windows 单独编译工具见 [docs/pc.md](docs/pc.md#生成游戏代码so--dll--id)。
-Windows 首次构建会下载并编译 SDL 3.4.18（需要 MSYS2 的 `cmake` 与 `libusb`），产出随包附带的 `SDL3.dll`
-（含 libusb，Switch 2 手柄可用）和 `libusb-1.0.dll`。
-
-## 快速开始（Android）
-
-```sh
-python3 tools/build_game.py <含 exefs/ 与 romfs/ 的目录>
-# 输出 <目录>/libmhgugame.so + <目录>/libmhgugame.id（arm64-v8a）
-bash native/build_native.sh arm64-v8a
-cd android && JAVA_HOME=/usr/lib/jvm/java-17-openjdk ./gradlew assembleRelease
-```
-
-Android APK 不包含游戏代码。安装后请在所选游戏文件夹中提供与 APK 版本匹配的 `libmhgugame.so` 和
-`libmhgugame.id`。详见 [docs/android.md](docs/android.md)。
-
-## 联机
-
-- **局域网 / 互联网 hub**：游戏内创建或搜索本地通信房间；hub 服务器用 `target/release/mhgu-hub`。
-  联机兼容目标只有 **MHGURecomp**（链路协议 v3/v4）；gu-native 未跟进协议更新，不在支持列表。
-  只服务 Recomp 时建议 hub 加 `-min-proto 3`。
-- **模拟器 Crossplay**：无需模式开关；填 `RyuServers`/`RyuHost` 启用 Ryujinx，填 `RoomServer`/`RoomHost` 启用 suyu 房间，
-  两者都填时自动共用同一集会所。详见 [docs/online.md](docs/online.md#crossplayryujinx--suyu)。
-- 公共测试服务器：`114.66.25.224`（RyuLdn `30456/tcp`，suyu 房间 `24872/udp`，hub `39510/tcp+udp`）。
-
-## 测试
-
-```sh
-make test-settings
-make test-settings-locale
-cargo test --workspace
-```
+本仓库及 Release **不含任何 Monster Hunter 游戏资源、ROM、密钥、存档或原版数据**。请自行拥有正版游戏并完成提取。本项目仅供学习研究。
 
 ## 许可
 
-MIT，见 `LICENSE`；本仓库由 MEKCCK 创建并维护。项目最初合并了两个 MIT 项目：MHGURecomp（Rokk，
-Copyright (c) 2026 Rokk）与 gu-native；两项目的原始版权与许可声明保留在 `THIRD_PARTY_NOTICES` 的
-“MHGURecomp / gu-native (upstream)” 致谢章节。第三方组件许可见 `THIRD_PARTY_NOTICES`。运行时的内核、
-IPC、NVN 对象与 Maxwell 着色器翻译派生自 LAS Recomp（MIT）；Android 另含 volk、libadrenotools、bcdec 等，
-各自保留许可。
-
-### 上游 Android 主线的许可证
-
-本项目的 Android 主干基于 `gu-native` 0.1.5 的 MIT 快照。上游从 0.1.7 起把项目改为
-**All rights reserved**：禁止再分发源码或成品，禁止发布修改版，商业使用也需书面许可。
-
-我们明确谴责这种在 MIT 下接收社区协作、被下游合并之后，又把后续版本锁成禁止分发的专有许可的做法。
-它破坏了开源协作的可预期性，也让下游无法继续基于新版本工作。因此本项目只基于 0.1.5/0.1.6 的 MIT
-快照，不采用 0.1.7 及以后的代码；本仓库新增代码继续使用 MIT。详细来源记录见
-[docs/PROVENANCE.md](docs/PROVENANCE.md)。
-# GU
+MIT，见 `LICENSE`。上游版权与第三方许可见 `THIRD_PARTY_NOTICES`。
