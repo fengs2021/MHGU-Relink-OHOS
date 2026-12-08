@@ -1,0 +1,6 @@
+{
+  "modelVersion": "6.0.0",
+  "description": "MHGU Relink OHOS M0 Vulkan probe",
+  "dependencies": {},
+  "devDependencies": {}
+}

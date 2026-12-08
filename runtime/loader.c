@@ -1,4 +1,5 @@
 // NSO loading (AArch32 modules), REL relocation and symbol resolution.
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -89,7 +90,7 @@ static size_t lz4_decompress(const uint8_t *src, size_t srclen, uint8_t *dst, si
 
 static uint8_t *read_file(const char *path, size_t *len) {
     FILE *f = fopen(path, "rb");
-    if (!f) return NULL;
+    if (!f) { fprintf(stderr, "[loader] fopen failed: %s errno=%d (%s)\n", path, errno, strerror(errno)); return NULL; }
     fseek(f, 0, SEEK_END);
     *len = ftell(f);
     fseek(f, 0, SEEK_SET);

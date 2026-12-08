@@ -1,0 +1,8 @@
+{
+  "string": [
+    { "name": "entry_name", "value": "MHGU OM" },
+    { "name": "module_desc", "value": "MHGU 原生重编译" },
+    { "name": "ability_desc", "value": "MHGU OM" },
+    { "name": "perm_file_reason", "value": "读取你选择的游戏文件夹（exefs / romfs）" }
+  ]
+}

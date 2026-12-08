@@ -8,9 +8,10 @@
 #include <stdint.h>
 #include <string.h>
 
-#if defined(__ANDROID__)
-// Android arm64 kernels mostly have a 39-bit address space (512 GB), with libraries and the Java heap's mappings
-// placed from the top down: 64 GB is in the empty part below them.
+#if defined(__ANDROID__) || defined(__OHOS__)
+// Android arm64 kernels and HarmonyOS both have a 39-bit user address space (512 GB), with libraries and the heap's
+// mappings placed from the top down: 64 GB is in the empty part below them. (1 TB would be outside that space and
+// mmap of the guest window would fail.)
 #define GUEST_BASE 0x1000000000ull   // 64 GB: claimed when the library loads (runtime/main.c)
 #else
 #define GUEST_BASE 0x10000000000ull  // 1 TB: claimed at startup (runtime/main.c)

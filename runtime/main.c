@@ -60,10 +60,18 @@ static void rtld_init_main(Cpu *c) {  // (then the mods' subsdks, in the order r
 }
 
 // Claim the guest window before anything else can map there.
+int g_mhgu_reserve_failed = 0;
 __attribute__((constructor(101))) static void reserve_guest_space(void) {
+#ifdef __OHOS__
+    // OHOS: don't abort in constructor (logging not ready); let core_start report and decide.
+    if (plat_reserve_guest(GUEST_BASE, GUEST_SPACE)) return;
+    g_mhgu_reserve_failed = 1;
+    return;
+#else
     if (plat_reserve_guest(GUEST_BASE, GUEST_SPACE)) return;
     fprintf(stderr, "FATAL: the guest address window at %llx is not free\n", GUEST_BASE);
     rt_exit(EXIT_CRASH_RECOMP);
+#endif
 }
 
 static void boot(const char *root) {

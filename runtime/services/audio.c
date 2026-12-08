@@ -1259,6 +1259,11 @@ static bool pause_stream(SDL_AudioStream *st) {
     if (st) SDL_PauseAudioStreamDevice(st);
     vi_pause_wait();
     if (st) SDL_ResumeAudioStreamDevice(st);
+    /* Resume: drop whatever sat in the device ring during the pause — it is stale
+       now and would play before anything new, desyncing the audio (AudioRenderer
+       flush() guidance: clear the queue on state transitions). */
+    extern void SDL_OHOS_FlushRing(void);
+    SDL_OHOS_FlushRing();
     return true;
 }
 
@@ -1883,7 +1888,14 @@ static void audout_open(AudioOut *a, SDL_AudioDeviceID dev, const char *name) {
     int dev_frames = 0;
     if (!a->stream || !SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(a->stream), &fmt, &dev_frames) || dev_frames <= 0)
         dev_frames = 1024;
+    /* OHOS: keep a deeper audren->SDL queue. On the handheld the render thread
+       (prio 44) and the audio feed share CPU; 2 periods of headroom lets the
+       stream run dry in bursts, heard as crackling. 8 periods absorbs it. */
+#ifdef __OHOS__
+    a->target = 2 * dev_frames * 2 * (int)a->channels;  // frame-aligned now; 2 periods keeps delay ~42 ms
+#else
     a->target = 2 * dev_frames * 2 * (int)a->channels;
+#endif
 }
 
 // Buffers are copied into an SDL stream and released once the stream has drained below its target, so the

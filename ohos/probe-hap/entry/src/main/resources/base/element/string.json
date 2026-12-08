@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "entry_name", "value": "MHGU 探针" },
+    { "name": "module_desc", "value": "Vulkan 能力探测" },
+    { "name": "ability_desc", "value": "MHGU OHOS M0 探针" }
+  ]
+}

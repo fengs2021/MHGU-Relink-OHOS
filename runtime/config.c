@@ -492,8 +492,12 @@ static const char DEFAULT_INI[] =
     "KeyboardPrompts = On\n"
     "\n"
     "; In-game controller button prompts: Switch (the game's own), Xbox or PlayStation\n"
-    "; Default: Switch\n"
+    "; Default: Xbox on HarmonyOS (gamepad bridge exposes an Xbox One pad)\n"
+#if defined(__OHOS__)
+    "PromptIcons = Xbox\n"
+#else
     "PromptIcons = Switch\n"
+#endif
     "\n"
     "; How long the game waits for a second button after the first, for inputs like X+A. Lenient: as long as at 30 fps\n"
     "; (on the Switch) at any frame rate. Strict: a fixed number of frames, so the higher the frame rate, the closer\n"

@@ -650,7 +650,7 @@ static void hdr_send_metadata(bool force) {
 // Android takes the app's window away when it leaves the screen (minimised, a file picker over it) and makes a new one
 // when it comes back. A surface dies with its window: everything on it says VK_ERROR_SURFACE_LOST_KHR from then on, so
 // frame_begin makes a new surface (surface_ready). The window can also go while a swapchain is being made: not fatal.
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
 static bool surface_lost;
 #define SURFACE_CHECK(x) do { VkResult sr_ = (x); \
         if (sr_ == VK_ERROR_SURFACE_LOST_KHR || sr_ == VK_ERROR_NATIVE_WINDOW_IN_USE_KHR) { surface_lost = true; return; } \
@@ -718,6 +718,16 @@ static void create_swapchain(void) {
         uint32_t t = ext.width;
         ext.width = ext.height, ext.height = t;
     }
+    if (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+#endif
+#if defined(__OHOS__)
+    // HarmonyOS: in landscape the surface reports a quarter-turn transform while its extent is already the
+    // landscape buffer, so asking for that transform showed the picture rotated 90 degrees. The swapchain is made at
+    // the surface's own extent, so ask for identity and let the compositor present it as is.
+    static int logged_ohos;
+    if (!logged_ohos++)
+        LOG("[vk] surface(ohos): current %ux%u, transform 0x%x (supported 0x%x), window %dx%d\n",
+            caps.currentExtent.width, caps.currentExtent.height, caps.currentTransform, caps.supportedTransforms, w, h);
     if (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
 #endif
     // (Android drivers often only offer INHERIT)
@@ -854,7 +864,7 @@ static VkSemaphore binary_semaphore(void) {
     return s;
 }
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
 static void *surface_window;  // the window g_vk.surface was made for
 
 static void *android_window(void) {
@@ -960,7 +970,7 @@ static bool frame_begin(bool direct) {
     int w, h;
     SDL_GetWindowSizeInPixels(ui_window(), &w, &h);
     if (!w || !h || ui_window_away()) return false;  // minimised (or the window going away: ui.c)
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
     if (!surface_ready()) return false;
 #endif
     // All GPU mutations happen here under vk_lock(), after resolving the old
@@ -968,15 +978,26 @@ static bool frame_begin(bool direct) {
     int msaa = config_live_msaa();
     if (configured_msaa < 0) configured_msaa = g_config.msaa;
     if (msaa != configured_msaa) { vk_set_msaa((uint32_t)msaa); configured_msaa = msaa; }
+#ifdef __OHOS__
+    /* The surface can legitimately differ from the SDL window (a system floating
+       window shrinks the XComponent; the SDL window stays at the launch size).
+       Comparing them rebuilt the swapchain every frame (~hundreds of rebuilds when
+       the window was minimized to a floating window). On OHOS the swapchain is
+       driven purely by the surface: create it once, and recreate only when acquire/
+       present report OUT_OF_DATE or the surface is lost — create_swapchain already
+       follows caps.currentExtent, so a size change is picked up on that rebuild. */
+    if (!g_vk.swapchain || config_live_vsync() != swapchain_vsync || hdr_wanted() != swapchain_hdr) recreate_swapchain();
+#else
     if (!g_vk.swapchain || (uint32_t)w != g_vk.sc_extent.width || (uint32_t)h != g_vk.sc_extent.height ||
         config_live_vsync() != swapchain_vsync || hdr_wanted() != swapchain_hdr) recreate_swapchain();
+#endif
     if (!g_vk.swapchain) return false;
     slot = (slot + 1) % FRAMES;
     if (!acquire_sem[slot]) acquire_sem[slot] = binary_semaphore();
     vk_wait_site(5);  // (exec.c W_PRESENT)
     vk_wait_seq(slot_seq[slot]);
     // A background transition can strand an acquire on a window Android has stopped consuming.
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
     const uint64_t acquire_timeout = 100000000ull;
 #else
     const uint64_t acquire_timeout = UINT64_MAX;
@@ -984,15 +1005,18 @@ static bool frame_begin(bool direct) {
     VkResult r = vkAcquireNextImageKHR(g_vk.dev, g_vk.swapchain, acquire_timeout, acquire_sem[slot], VK_NULL_HANDLE, &cur_frame.image);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) {
         recreate_swapchain();
-#ifdef __ANDROID__
-        if (surface_lost || __atomic_load_n(&g_android_window_state, __ATOMIC_ACQUIRE)) return false;
-#endif
+#if defined(__ANDROID__) || defined(__OHOS__)
+        if (surface_lost) return false;
         if (!g_vk.swapchain) return false;
         r = vkAcquireNextImageKHR(g_vk.dev, g_vk.swapchain, acquire_timeout, acquire_sem[slot], VK_NULL_HANDLE, &cur_frame.image);
     }
     if (r == VK_TIMEOUT || r == VK_NOT_READY) return false;
-#ifdef __ANDROID__
     if (r == VK_ERROR_SURFACE_LOST_KHR) { surface_lost = true; return false; }
+#else
+        if (!g_vk.swapchain) return false;
+        r = vkAcquireNextImageKHR(g_vk.dev, g_vk.swapchain, acquire_timeout, acquire_sem[slot], VK_NULL_HANDLE, &cur_frame.image);
+    }
+    if (r == VK_TIMEOUT || r == VK_NOT_READY) return false;
 #endif
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) { LOG("[vk] acquire failed: %d\n", r); return false; }
     cur_frame.acquired = acquire_sem[slot];
@@ -1095,7 +1119,14 @@ static void frame_end(const char *shot_path) {
     VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &done_sem[img],
                            .swapchainCount = 1, .pSwapchains = &g_vk.swapchain, .pImageIndices = &img};
     VkResult r = vkQueuePresentKHR(g_vk.queue, &pi);
-#ifdef __ANDROID__
+    {   /* MHGU_FRAME_LOG=1: a heartbeat every 300 presented frames - tells a frozen picture
+           (no lines: the render thread is gone) apart from a slow one (lines keep coming). */
+        static uint64_t frames;
+        static int on = -1;
+        if (on < 0) { const char *fenv = getenv("MHGU_FRAME_LOG"); on = (!fenv || strcmp(fenv, "0")) ? 1 : 0; }
+        if (on && ++frames % 300 == 0) LOG("[frame] %llu presented\n", (unsigned long long)frames);
+    }
+#if defined(__ANDROID__) || defined(__OHOS__)
     // (Android says SUBOPTIMAL every frame while the picture is not pre-rotated for the panel (identity transform on a
     // portrait panel held sideways): the compositor turns it, which is fine; remaking the swapchain for it drained the
     // GPU every frame - half the frame time on a Galaxy S25. Only a swapchain out of date is made again.)

@@ -80,3 +80,22 @@ packaging/*/*.pkg.tar.zst
 # hub server state (identity seed, admin-approved federation peers)
 /mhgu-hub.identity
 /mhgu-hub.federation
+
+# OHOS port: build products and local-only files
+ohos/mhgu-hap/entry/libs/arm64-v8a/libmhgucore.so
+ohos/mhgu-hap/entry/libs/arm64-v8a/libmhgugame.so
+ohos/mhgu-hap/entry/libs/arm64-v8a/libmhgu.so
+ohos/mhgu-hap/entry/libs/arm64-v8a/libc++_shared.so
+ohos/mhgu-hap/local.properties
+ohos/mhgu-hap/icon-backup-*/
+ohos/mhgu-hap/hvigor/
+ohos/mhgu-hap/oh-package-lock.json5
+ohos/mhgu-hap/entry/oh-package-lock.json5
+ohos/native-bridge/ohos_gamepad.o
+ohos/native-bridge/ohos_inputmethod.o
+ohos/native-bridge/*.log
+ohos/probe-hap/local.properties
+
+# local-only build scripts (contain machine-specific SDK/workspace paths)
+ohos/native-bridge/*.sh
+ohos/native-bridge/*.py

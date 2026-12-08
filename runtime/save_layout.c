@@ -93,7 +93,7 @@ static void parent(char *path) {
 // The app's files folder: MHGU_HOME on Android; on desktop the parent of MHGURecomp (g_save_dir is
 // <user>/MHGURecomp/save). save_dir itself is only used for the other mounts.
 static bool base_dir(const char *save_dir, char *out, size_t size) {
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
     const char *home = getenv("MHGU_HOME");
     if (home && *home) {
         snprintf(out, size, "%s", home);

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <defs>
+    <radialGradient id="bgGrad" cx="0.5" cy="0.42" r="0.75">
+      <stop offset="0" stop-color="#2E2A22"/>
+      <stop offset="0.7" stop-color="#16130E"/>
+      <stop offset="1" stop-color="#0B0906"/>
+    </radialGradient>
+    <linearGradient id="bgRing" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8A6410"/>
+      <stop offset="1" stop-color="#3d2f0c"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" fill="url(#bgGrad)"/>
+  <circle cx="54" cy="54" r="46" fill="none" stroke="url(#bgRing)" stroke-width="2.2" opacity="0.85"/>
+  <circle cx="54" cy="54" r="42.5" fill="none" stroke="#D4A02A" stroke-width="0.7" opacity="0.35"/>
+</svg>
