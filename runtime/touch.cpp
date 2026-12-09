@@ -1198,8 +1198,10 @@ Finger *finger(State &s, SDL_FingerID id) {
 }
 
 // What a fresh finger landing on this control would hold (slide-chord targets use it).
-uint64_t control_buttons_mask(int ctl) {
-    return ctl == C_MPILL ? B(BTN_B)
+uint64_t control_buttons_mask(int ctl, int part) {
+    return ctl == C_ATTACK || ctl == C_CORNER ? PILL_BUTTONS[part]
+         : ctl == C_MPILL ? (part ? B(BTN_B) : B(BTN_A))
+         : ctl == C_LIGHT && part ? PILL_BUTTONS[2]
          : is_combo(ctl) ? (uint64_t)live_combo_or_default(config_live_touch_profile(), ctl - C_COMBO)
          : DEFS[ctl].buttons;
 }
@@ -1226,7 +1228,7 @@ bool slide_chord(State &s, Finger &f, float x, float y, uint64_t now) {
     int part = 0;
     int c = hit(s.layout, x, y, s.w, s.h, &part, 1.22f, false, false, s.in_quest, false, control_profile(s));
     if (c < 0 || c == f.ctl) return f.chord;                    // not on another button (yet)
-    const uint64_t add = control_buttons_mask(c) & ~finger_buttons(f) & ~f.extra;
+    const uint64_t add = control_buttons_mask(c, part) & ~finger_buttons(f) & ~f.extra;
     if (add) {
         f.extra |= add;
         f.chord = true;
@@ -1807,8 +1809,10 @@ extern "C" bool touch_event(const SDL_Event *e) {
     // its up, and on the item bar that was a tap: the item used instead of the bar turned)
     bool was_moved = f->moved;
     if (hypotf(x - f->x0, y - f->y0) > .025f * s.h) f->moved = true;
-    if (e->type == SDL_EVENT_FINGER_UP && !move_bow_drag(s, *f, x, y, now))
-        move_button_camera(s, *f, x, y, was_moved, now);
+    if (e->type == SDL_EVENT_FINGER_UP && !move_bow_drag(s, *f, x, y, now) && !slide_chord(s, *f, x, y, now))
+        move_button_camera(s, *f, x, y, was_moved, now);  // (a very fast flick can have no motion events
+                                                          //  between its down and its up: the chord is
+                                                          //  still tried at the lift point)
     if (s.bow_drag_finger == f - s.f) {
         bool cancel = e->type == SDL_EVENT_FINGER_CANCELED;
         mousecam_bow_drag_end(cancel);
