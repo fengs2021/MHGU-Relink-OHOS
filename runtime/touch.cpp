@@ -186,6 +186,7 @@ uint32_t live_combo_or_default(int profile, int index) {
     static const uint32_t cb[6] = {5, 132, 129, 0, 0, 0};  // X+A, R+X, R+A
     return cb[index];
 }
+bool reserved_layout(int slot) { return slot >= RESERVED_LAYOUT_BASE && slot < LAYOUT_SLOTS; }
 bool fixed_quest_attack_style(int profile) {
     if (profile < 0 || profile >= TOUCH_WEAPON_LAYOUTS) return false;
     int weapon = PROFILE_WEAPON[profile];
