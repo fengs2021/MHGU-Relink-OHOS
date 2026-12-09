@@ -36,8 +36,20 @@ BTN_CB(ButtonMenu, 6)   // Menu -> START
 BTN_CB(ButtonHome, 5)   // Home -> GUIDE
 BTN_CB(LeftShoulder, 9)
 BTN_CB(RightShoulder, 10)
-BTN_CB(LeftTriggerBtn, 4)   // L2 button -> BACK-ish; axis handles analog
-BTN_CB(RightTriggerBtn, 6)
+/* ZL/ZR: the runtime reads them from the TRIGGER AXES (SDL_GAMEPAD_AXIS_LEFT_TRIGGER/RIGHT_TRIGGER
+   > 8000), NOT from buttons. Mapping them to SDL buttons 4/6 made them arrive as BACK(menu)/START(home). */
+static void cb_LeftTriggerBtn(const struct GamePad_ButtonEvent *ev) {
+    core_gamepad(0, 0, 0);  // lazy attach
+    GamePad_Button_ActionType act = UP;
+    if (OH_GamePad_ButtonEvent_GetButtonAction(ev, &act) != GAME_CONTROLLER_SUCCESS) return;
+    core_gamepad(2, 4, act == DOWN ? 32767 : 0);  // SDL axis LEFT_TRIGGER
+}
+static void cb_RightTriggerBtn(const struct GamePad_ButtonEvent *ev) {
+    core_gamepad(0, 0, 0);  // lazy attach
+    GamePad_Button_ActionType act = UP;
+    if (OH_GamePad_ButtonEvent_GetButtonAction(ev, &act) != GAME_CONTROLLER_SUCCESS) return;
+    core_gamepad(2, 5, act == DOWN ? 32767 : 0);  // SDL axis RIGHT_TRIGGER
+}
 BTN_CB(DpadLeft, 13)
 BTN_CB(DpadRight, 14)
 BTN_CB(DpadUp, 11)
@@ -46,19 +58,27 @@ BTN_CB(LeftThumbBtn, 7)
 BTN_CB(RightThumbBtn, 8)
 
 // ---- generic axis callback: map to an SDL gamepad axis ----
+static inline double axabs(double v) { return v < 0 ? -v : v; }
 static void on_axis(const struct GamePad_AxisEvent *ev, int axis_x, int axis_y) {
     core_gamepad(0, 0, 0);  // lazy attach
-    double x = 0, y = 0;
+    double x = 0, y = 0, z = 0, rz = 0;
     OH_GamePad_AxisEvent_GetXAxisValue(ev, &x);
     OH_GamePad_AxisEvent_GetYAxisValue(ev, &y);
+    OH_GamePad_AxisEvent_GetZAxisValue(ev, &z);
+    OH_GamePad_AxisEvent_GetRZAxisValue(ev, &rz);
     // [-1.0, 1.0] -> [-32768, 32767], with a small deadzone
     auto conv = [](double v) -> int {
         if (v > -0.08 && v < 0.08) return 0;
         int r = (int)(v * 32767.0);
         return r < -32768 ? -32768 : r > 32767 ? 32767 : r;
     };
-    if (axis_x >= 0) core_gamepad(2, axis_x, conv(x));
-    if (axis_y >= 0) core_gamepad(2, axis_y, conv(y));
+    // Some controllers report the right stick on Z/RZ instead of X/Y (and HarmonyOS's RightThumbstick
+    // monitor may hand back the same X/Y pair the left monitor uses). Use X/Y when they carry the
+    // movement, otherwise fall back to Z/RZ — the diagnostic above shows which pair is live.
+    double sx = x, sy = y;
+    if (axabs(sx) < 0.02 && axabs(sy) < 0.02 && (axabs(z) > 0.02 || axabs(rz) > 0.02)) { sx = z; sy = rz; }
+    if (axis_x >= 0) core_gamepad(2, axis_x, conv(sx));
+    if (axis_y >= 0) core_gamepad(2, axis_y, conv(sy));
 }
 static void cb_axis_left(const struct GamePad_AxisEvent *ev)  { on_axis(ev, 0, 1); }
 static void cb_axis_right(const struct GamePad_AxisEvent *ev) { on_axis(ev, 2, 3); }
