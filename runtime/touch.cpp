@@ -970,6 +970,8 @@ struct Finger {
     float swipe, swipe_y;  // the item bar, a menu's cursor: pixels swiped since the last step
     bool moved, done, bar_open, bow_drag_blocked, camera_drag_blocked, item_arrow;
     uint64_t btn;          // ranged buttons at landing; F_GAME_MENU: the menu's identity at landing
+    uint64_t extra;        // slide-chord: buttons of other controls the thumb swiped across, held with the first
+    bool chord;            // a slide-chord engaged: this finger holds a chord until it lifts
 };
 struct Pulse {
     uint64_t buttons, from, until;  // (held from .. until: a sequence starts some later)
@@ -1182,14 +1184,43 @@ Finger *finger(State &s, SDL_FingerID id) {
     return nullptr;
 }
 
+// What a fresh finger landing on this control would hold (slide-chord targets use it).
+uint64_t control_buttons_mask(int ctl) {
+    return ctl == C_MPILL ? B(BTN_B)
+         : is_combo(ctl) ? (uint64_t)config_live_touch_combo(config_live_touch_profile(), ctl - C_COMBO)
+         : DEFS[ctl].buttons;
+}
+
 uint64_t finger_buttons(const Finger &f) {
-    return f.ctl == C_ATTACK || f.ctl == C_CORNER ? PILL_BUTTONS[f.part]
+    return (f.ctl == C_ATTACK || f.ctl == C_CORNER ? PILL_BUTTONS[f.part]
          : f.ctl == C_MPILL ? (f.part ? B(BTN_B) : B(BTN_A))
          : is_dpad(f.ctl) ? dpad_buttons(f.part)
          : is_combo(f.ctl) ? (uint64_t)config_live_touch_combo(config_live_touch_profile(), f.ctl - C_COMBO)
          : f.ctl == C_LIGHT && f.part ? PILL_BUTTONS[2]
          : f.btn ? f.btn
-                 : DEFS[f.ctl].buttons;
+                 : DEFS[f.ctl].buttons) | f.extra;
+}
+
+/* A thumb swiped quickly from its button onto another one holds BOTH (a slide-chord): the Charge
+   Blade needs R+A / X+A style inputs, and reaching for the settings mid-hunt is not an option.
+   Only a fast swipe chords — a slow drag keeps steering the camera as before. Once engaged, the
+   chord holds until the finger lifts, and further buttons on the path are added. */
+enum { COMBO_SLIDE_MS = 350 };
+bool slide_chord(State &s, Finger &f, float x, float y, uint64_t now) {
+    if (f.kind != F_BUTTON || f.done || is_dpad(f.ctl) || item_gesture(f) || f.btn ||
+        s.edit || s.menu || overlay_menu_open() || f.camera_drag_blocked) return f.chord;
+    if (!f.chord && now - f.t0 > COMBO_SLIDE_MS) return false;  // too slow: keep the camera behaviour
+    int part = 0;
+    int c = hit(s.layout, x, y, s.w, s.h, &part, 1.22f, false, false, s.in_quest, false, control_profile(s));
+    if (c < 0 || c == f.ctl) return f.chord;                    // not on another button (yet)
+    const uint64_t add = control_buttons_mask(c) & ~finger_buttons(f) & ~f.extra;
+    if (add) {
+        f.extra |= add;
+        f.chord = true;
+        recompute_held(s);
+        tap_due();
+    }
+    return true;                                                // a chord, once engaged, owns the finger
 }
 
 void cancel_button_camera(State &s) {
@@ -1734,6 +1765,8 @@ extern "C" bool touch_event(const SDL_Event *e) {
             }
         } else if (move_bow_drag(s, *f, x, y, now)) {
             // Charge direction has its own channel; ordinary camera/aim drags stay below.
+        } else if (slide_chord(s, *f, x, y, now)) {
+            // A fast swipe across a second button holds both (the chord); no camera from this finger.
         } else if (move_button_camera(s, *f, x, y, was_moved, now)) {
             // Keep the held button while its finger steers the camera.
         } else if (f->kind == F_CAMERA) {
