@@ -247,7 +247,10 @@ bool in_mode(int i, bool menu, bool in_quest, int ranged = -1) {
     if (i == C_RSTICK) return g_right_stick_visible.load();
     int show = show_setting(i);
     if (show >= 0 && !config_live_touch_show(show)) return false;
-    if (is_combo(i)) return live_combo_or_default(config_live_touch_profile(), i - C_COMBO) != 0;
+    // Combo buttons are drawn whenever the layout has a place for them. Their mask comes from
+    // live_combo_or_default (the file's combo_mask, or the built-in Charge Blade set), so gating the
+    // button on a live-profile lookup that eagerly stays at 0 only hid them from the player.
+    if (is_combo(i)) return true;
     if (g_style.load() == STYLE_CLASSIC) return classic_control(i);
     if (ranged < 0) ranged = g_ranged.load();
     // Menu detection still controls cursor gestures and lock-on, never the visible buttons or their positions.
@@ -279,7 +282,7 @@ bool in_editor(int i, bool in_quest, int profile) {
     if (i == C_LOCK) return true;
     if (i == C_RSTICK || i == C_RSTICK_TOGGLE) return true;
     if (i == C_HDPAD) return config_live_touch_controls() != TOUCH_OFF && config_live_touch_show(TB_DPAD);
-    if (is_combo(i)) return live_combo_or_default(profile, i - C_COMBO) != 0;
+    if (is_combo(i)) return true;  // always editable/movable in the layout editor
     if (g_style.load() == STYLE_CLASSIC) return in_mode(i, false, in_quest, 0);
     return in_mode(i, false, in_quest, ranged_layout_profile(profile));
 }
