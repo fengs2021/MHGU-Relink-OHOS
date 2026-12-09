@@ -168,6 +168,19 @@ const int UNIVERSAL_LAYOUT = TOUCH_UNIVERSAL_PROFILE;
 const int RESERVED_LAYOUT_BASE = UNIVERSAL_LAYOUT + 1, RESERVED_LAYOUT_COUNT = 4;
 const int LAYOUT_SLOTS = RESERVED_LAYOUT_BASE + RESERVED_LAYOUT_COUNT;
 bool reserved_layout(int slot) { return slot >= RESERVED_LAYOUT_BASE && slot < LAYOUT_SLOTS; }
+/* The configured combo, falling back to the built-in defaults when the slot is empty. Weapon layouts
+   get their own set (config_store's table); the universal and reserved layouts play the Charge Blade
+   chord set (X+A / R+X / R+A) so a weapon with two-button inputs is never without them. */
+uint32_t live_combo_or_default(int profile, int index);
+uint32_t live_combo_or_default(int profile, int index) {
+    const uint32_t v = config_live_touch_combo(profile, index);
+    if (v) return v;
+    if (profile == UNIVERSAL_LAYOUT || reserved_layout(profile)) {
+        static const uint32_t cb[6] = {5, 132, 129, 0, 0, 0};  // X+A, R+X, R+A
+        return index >= 0 && index < 6 ? cb[index] : 0;
+    }
+    return 0;  // weapon layouts: config_store already applied their built-in set
+}
 bool fixed_quest_attack_style(int profile) {
     if (profile < 0 || profile >= TOUCH_WEAPON_LAYOUTS) return false;
     int weapon = PROFILE_WEAPON[profile];
@@ -228,7 +241,7 @@ bool in_mode(int i, bool menu, bool in_quest, int ranged = -1) {
     if (i == C_RSTICK) return g_right_stick_visible.load();
     int show = show_setting(i);
     if (show >= 0 && !config_live_touch_show(show)) return false;
-    if (is_combo(i)) return config_live_touch_combo(config_live_touch_profile(), i - C_COMBO) != 0;
+    if (is_combo(i)) return live_combo_or_default(config_live_touch_profile(), i - C_COMBO) != 0;
     if (g_style.load() == STYLE_CLASSIC) return classic_control(i);
     if (ranged < 0) ranged = g_ranged.load();
     // Menu detection still controls cursor gestures and lock-on, never the visible buttons or their positions.
@@ -260,7 +273,7 @@ bool in_editor(int i, bool in_quest, int profile) {
     if (i == C_LOCK) return true;
     if (i == C_RSTICK || i == C_RSTICK_TOGGLE) return true;
     if (i == C_HDPAD) return config_live_touch_controls() != TOUCH_OFF && config_live_touch_show(TB_DPAD);
-    if (is_combo(i)) return config_live_touch_combo(profile, i - C_COMBO) != 0;
+    if (is_combo(i)) return live_combo_or_default(profile, i - C_COMBO) != 0;
     if (g_style.load() == STYLE_CLASSIC) return in_mode(i, false, in_quest, 0);
     return in_mode(i, false, in_quest, ranged_layout_profile(profile));
 }
@@ -1187,7 +1200,7 @@ Finger *finger(State &s, SDL_FingerID id) {
 // What a fresh finger landing on this control would hold (slide-chord targets use it).
 uint64_t control_buttons_mask(int ctl) {
     return ctl == C_MPILL ? B(BTN_B)
-         : is_combo(ctl) ? (uint64_t)config_live_touch_combo(config_live_touch_profile(), ctl - C_COMBO)
+         : is_combo(ctl) ? (uint64_t)live_combo_or_default(config_live_touch_profile(), ctl - C_COMBO)
          : DEFS[ctl].buttons;
 }
 
@@ -1195,7 +1208,7 @@ uint64_t finger_buttons(const Finger &f) {
     return (f.ctl == C_ATTACK || f.ctl == C_CORNER ? PILL_BUTTONS[f.part]
          : f.ctl == C_MPILL ? (f.part ? B(BTN_B) : B(BTN_A))
          : is_dpad(f.ctl) ? dpad_buttons(f.part)
-         : is_combo(f.ctl) ? (uint64_t)config_live_touch_combo(config_live_touch_profile(), f.ctl - C_COMBO)
+         : is_combo(f.ctl) ? (uint64_t)live_combo_or_default(config_live_touch_profile(), f.ctl - C_COMBO)
          : f.ctl == C_LIGHT && f.part ? PILL_BUTTONS[2]
          : f.btn ? f.btn
                  : DEFS[f.ctl].buttons) | f.extra;
@@ -3030,7 +3043,7 @@ bool stick(ImDrawList *dl, ImVec2 base, ImVec2 knob, float r, float a, bool on, 
 void combo_label(int i, int profile, char *out, size_t size) {
     if (!size) return;
     config_live_touch_combo_name(i - C_COMBO, out, size);
-    if (!out[0]) config_combo_text(config_live_touch_combo(profile, i - C_COMBO), out, size);
+    if (!out[0]) config_combo_text(live_combo_or_default(profile, i - C_COMBO), out, size);
 }
 
 // What a ranged control shows: the weapon profile in a hunt or the fixed bowgun-style preset outside it, and its drawn state
