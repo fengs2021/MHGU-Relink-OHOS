@@ -176,10 +176,6 @@ uint32_t live_combo_or_default(int profile, int index) {
     if (index < 0 || index >= TOUCH_COMBOS) return 0;
     const uint32_t v = config_live_touch_combo(profile, index);
     if (v) return v;
-    if (index == 0 && !getenv("MHGU_COMBO_FALLBACK")) {
-        setenv("MHGU_COMBO_FALLBACK", "1", 1);
-        fprintf(stderr, "[touch] built-in combo defaults applied (profile=%d)\n", profile);
-    }
     // An empty slot ALWAYS gets the Charge Blade chords. The live profile is a global atomic that
     // spends most of its life at 0 even while the universal layout is drawn, so limiting the fallback
     // to UNIVERSAL_LAYOUT made the buttons vanish in exactly that state. Player rebinds still win.

@@ -130,7 +130,6 @@ struct Index {
       this.status = '模块诊断失败: ' + this.err(e);
     }
     this.loadDir();
-    setTimeout(() => { this.logMatrix('boot'); }, 3000);
     // Periodic log save: a sudden crash must cost at most ~30 s of logs (the user shares them from
     // the config folder). Runs while in game; the write itself goes through the folder URI.
     this.logTimer = setInterval(() => {
@@ -182,41 +181,6 @@ struct Index {
 
   /* Capability matrix on the REAL config folder. The probe app cannot hold this app's grant, so the only
      place to measure it is here. Runs on the main thread at launch; results land in ui.log (hdc-readable). */
-  private logMatrix(tag: string): void {
-    const u: string = this.configUri;
-    const p: string = this.configDir;
-    if (!u || !p) { this.uiLog('MTX[' + tag + '] no config folder'); return; }
-    const forms: string[] = [u, p];
-    const labels: string[] = ['uri', 'path'];
-    for (let i = 0; i < 2; i++) {
-      const base: string = forms[i];
-      let listN = -1;
-      try { listN = fs.listFileSync(base).length; } catch (eL) { listN = -1; }
-      let subN = -1;
-      try { subN = fs.listFileSync(base + '/mods').length; } catch (eS) { subN = -1; }
-      let isDir = false;
-      try { isDir = fs.statSync(base + '/mods').isDirectory(); } catch (eD) { isDir = false; }
-      let readOk = false;
-      let readSz = -1;
-      try {
-        const f = fs.openSync(base + '/mods/load_order.txt', fs.OpenMode.READ_ONLY);
-        readSz = fs.statSync(f.fd).size;
-        fs.closeSync(f.fd);
-        readOk = true;
-      } catch (eR) { readOk = false; }
-      let writeOk = false;
-      try {
-        const f2 = fs.openSync(base + '/mtx-' + labels[i] + '.txt',
-          fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
-        fs.writeSync(f2.fd, 'x');
-        fs.closeSync(f2.fd);
-        writeOk = true;
-      } catch (eW) { writeOk = false; }
-      this.uiLog('MTX[' + tag + '][' + labels[i] + '] list=' + listN.toString() +
-        ' listMods=' + subN.toString() + ' statMods=' + isDir.toString() +
-        ' read=' + readOk.toString() + '/' + readSz.toString() + ' write=' + writeOk.toString());
-    }
-  }
 
   async loadDir(): Promise<void> {
     this.filesDir = this.ctx.filesDir;
@@ -1159,23 +1123,6 @@ struct Index {
       this.status = '⚠ 配置导入失败：授权已失效，请重新选择配置文件夹';
       this.uiLog('config import failed');
     }
-    // diagnostics: what the sandbox mods folder actually holds after the sync
-    try {
-      const mn: string[] = fs.listFileSync(this.filesDir + '/mods');
-      this.uiLog('sandbox mods (' + mn.length.toString() + '): ' + mn.join(','));
-      const lo: string = this.filesDir + '/mods/load_order.txt';
-      const lf = fs.openSync(lo, fs.OpenMode.READ_ONLY);
-      const buf = new ArrayBuffer(2048);
-      const n: number = fs.readSync(lf.fd, buf, { offset: 0, length: 2048 });
-      fs.closeSync(lf.fd);
-      const vb = new Uint8Array(buf, 0, Math.max(0, n));
-      let s = '';
-      for (let i = 0; i < vb.length; i++) {
-        const c: number = vb[i];
-        s += c === 10 ? ' | ' : String.fromCharCode(c);
-      }
-      this.uiLog('sandbox load_order: ' + s);
-    } catch (eD2) { this.uiLog('sandbox mods listing failed: ' + this.err(eD2)); }
     this.saveLogsToConfig();
   }
 

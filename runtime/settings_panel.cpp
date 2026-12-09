@@ -10,11 +10,6 @@ extern "C" bool vk_low_memory_device(void);  // (nvn/vulkan/textures.c)
 #include "menu_confirm.h"
 #include "settings_locale.h"
 
-// Live gamepad diagnostics (ohos_gamepad.cpp): the settings "controller test" page reads these.
-extern "C" int gamepad_diag_count(void);
-extern "C" const char *gamepad_diag_line(int i);
-extern "C" unsigned gamepad_buttons_held(void);
-extern "C" int gamepad_axis_value(int axis);
 #include "settings_icons.h"
 #include "app_actions.h"
 #include "cheats.h"
@@ -48,7 +43,7 @@ extern "C" int gamepad_axis_value(int axis);
 
 namespace {
 enum class View { Main, Keyboard, CloseChanges, Exit, Restart, Reset, Move, Conflicts, KeyCapture, Keybinds, Actions, TouchButtons, TouchTemplates, TemplateDetail, TemplateChanges, TemplateOverwrite, ComboEdit, TouchIcons, TouchIconEdit,
-                  PadList, PadMap, PadTest, Changelog, Cloud };
+                  PadList, PadMap, Changelog, Cloud };
 enum class Command { None, Save };
 struct Row {
     std::string id, title, value;
@@ -2942,8 +2937,6 @@ void controller_rows(std::vector<Row> &r) {
 #endif
     action(r, "pad.map", tr("Map a controller"), []() { push(View::PadList, "pad.0"); });
     r.back().help = tr("For a controller the game does not read well: press each button once and it works from then on.");
-    action(r, "pad.test", tr("Controller test"), []() { push(View::PadTest, "pt.0"); });
-    r.back().help = tr("Live view of every button and axis the pad sends, including ZL/ZR. Added to diagnose them.");
 }
 void mouse_rows(std::vector<Row> &r) {
     Config &c = s.draft;
@@ -3430,8 +3423,6 @@ void set_touch_combo(int index, uint32_t mask) {
     s.error.clear();
 }
 void touch_button_rows(std::vector<Row> &r) {
-    action(r, "tb.padtest", tr("Controller test"), []() { push(View::PadTest, "pt.0"); });
-    r.back().help = tr("Live view of every button and axis the pad sends.");
     Config &c = s.draft;
     const int profile = TOUCH_UNIVERSAL_PROFILE;
     header(r, "tb.head", tr("Buttons on the screen"));
@@ -3589,39 +3580,7 @@ void combo_rows(std::vector<Row> &r) {
     action(r, "ce.back", tr("Back"), []() { pop(); });
 }
 // Mapping a controller (runtime/padmap.c): the list of those connected, then its steps
-// The "controller test" page: what the Kit delivers, live. Added to diagnose ZL/ZR (2026-12-09).
-static const char *const PAD_TEST_BTN[15] = {"A", "B", "X", "Y", "Back", "Guide", "Start", "LStick", "RStick", "L", "R", "Dup", "Ddown", "Dleft", "Dright"};
 
-void pad_test_rows(std::vector<Row> &r) {
-    unsigned held = gamepad_buttons_held();
-    char hex[16];
-    snprintf(hex, sizeof hex, "0x%04x", held);
-    header(r, "pt.held", fmt("Buttons held: %s", hex));
-    std::string down;
-    for (int i = 0; i < 15; i++)
-        if (held >> i & 1) {
-            if (!down.empty()) down += " ";
-            down += PAD_TEST_BTN[i];
-        }
-    action(r, "pt.down", down.empty() ? tr("None held") : down.c_str(), nullptr, false);
-    r.back().enabled = false;
-    static const char *const AXN[6] = {"LX", "LY", "RX", "RY", "LT", "RT"};
-    for (int i = 0; i < 6; i++) {
-        char v[24];
-        snprintf(v, sizeof v, "%d", gamepad_axis_value(i));
-        action(r, "pt.ax" + std::to_string(i), std::string(AXN[i]) + " = " + v, nullptr, false);
-        r.back().enabled = false;
-    }
-    action(r, "pt.ev", tr("Kit events (oldest first, last 24)"), nullptr, false);
-    r.back().enabled = false;
-    int n = gamepad_diag_count();
-    int from = n > 24 ? n - 24 : 0;
-    for (int i = from; i < n; i++) {
-        action(r, "pt.d" + std::to_string(i), gamepad_diag_line(i), nullptr, false);
-        r.back().enabled = false;
-    }
-    action(r, "pt.back", tr("Back"), []() { pop(); });
-}
 
 void pad_list_rows(std::vector<Row> &r) {
     padmap_watch();
@@ -3727,7 +3686,6 @@ std::vector<Row> rows_for_view(bool *open) {
     if (s.view == View::TouchIconEdit) { touch_icon_edit_rows(r); return r; }
     if (s.view == View::ComboEdit) { combo_rows(r); return r; }
     if (s.view == View::PadList) { pad_list_rows(r); return r; }
-    if (s.view == View::PadTest) { pad_test_rows(r); return r; }
     if (s.view == View::PadMap) { pad_map_rows(r); return r; }
     if (s.view == View::Keyboard) {
         std::string chars = "1234567890abcdefghijklmnopqrstuvwxyz.:,-_/@";
@@ -4593,7 +4551,6 @@ std::string view_title() {
                     : s.view == View::Move       ? "Move menu"
                     : s.view == View::Conflicts  ? "Mod conflicts"
                     : s.view == View::Keybinds   ? "Keybinds"
-                    : s.view == View::PadTest    ? "Controller test"
                     : s.view == View::TouchButtons ? "Buttons on the screen"
                     : s.view == View::TouchTemplates ? "Custom touch templates"
                     : s.view == View::TemplateDetail ? "Template details"
