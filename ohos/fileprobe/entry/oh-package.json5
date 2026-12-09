@@ -1,0 +1,7 @@
+{
+  "name": "entry",
+  "version": "0.1.0",
+  "description": "OHOS file access capability probe",
+  "modelVersion": "26.0.0",
+  "dependencies": {}
+}

@@ -179,6 +179,25 @@ static napi_value j_ime(napi_env env, napi_callback_info info) {
     napi_create_int32(env, rc, &out); return out;
 }
 
+static napi_value j_probe(napi_env env, napi_callback_info info) {
+    napi_value out = NULL; int rc = -1;
+    /* The UI probes before the game starts, so the core library may not be loaded yet:
+       load it here, otherwise every launch reports "not in the sandbox" and asks again. */
+    if (!g_core) { const char *e0 = load_core(); (void)e0; }
+    if (g_core) {
+        int (*fn)(const char *) = (int (*)(const char *))dlsym(g_core, "core_probe");
+        if (fn) {
+            size_t argc = 1; napi_value a[1] = {0};
+            if (napi_get_cb_info(env, info, &argc, a, NULL, NULL) == napi_ok && argc >= 1) {
+                char dir[1200] = {0}; size_t n = 0;
+                napi_get_value_string_utf8(env, a[0], dir, sizeof(dir), &n);
+                rc = fn(dir);
+            }
+        }
+    }
+    napi_create_int32(env, rc, &out); return out;
+}
+
 static napi_value j_gamepad(napi_env env, napi_callback_info info) {
     napi_value out = NULL; int rc = -1;
     if (g_core) {
@@ -290,6 +309,7 @@ static napi_value Init(napi_env env, napi_value exports) {
         {"setTouch", NULL, j_setTouch, NULL, NULL, NULL, napi_default, NULL},
         {"gamepad", NULL, j_gamepad, NULL, NULL, NULL, napi_default, NULL},
         {"ime", NULL, j_ime, NULL, NULL, NULL, napi_default, NULL},
+        {"probe", NULL, j_probe, NULL, NULL, NULL, napi_default, NULL},
         {"toggleMenu", NULL, j_toggleMenu, NULL, NULL, NULL, napi_default, NULL},
         {"isTextInput", NULL, j_isTextInput, NULL, NULL, NULL, napi_default, NULL},
         {"setEnv", NULL, j_setEnv, NULL, NULL, NULL, napi_default, NULL},

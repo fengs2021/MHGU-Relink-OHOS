@@ -17,6 +17,7 @@
 #include <cfloat>
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -194,6 +195,26 @@ void overlay_request_close(void) {
     set_open(g_forge_open);
 }
 bool overlay_settings_dirty(void) { return settings_panel_dirty(); }
+
+/* Does one of our own ImGui panels need text right now? The UI polls this together with
+   the game's software keyboard so the phone's IME shows up for the settings pages too
+   (cloud save's account/password fields) — not just for the game's own name entry. */
+extern "C" uint64_t plat_now_ns(void);  // (runtime/platform/*.c)
+
+/* When the pointer last pressed in one of our panels. WantTextInput alone is not enough: ImGui's
+   gamepad navigation walking the focus into a text field sets it too, so a d-pad tap on a phone
+   raised the system keyboard every time. Only the finger that actually tapped the field should. */
+static uint64_t g_last_point_ns;
+#define OVERLAY_TEXT_POINTER_MS 2500ull
+
+extern "C" int overlay_wants_text(void) {
+    if (!g_enabled) return 0;
+    if (!g_settings_open && !g_forge_open) return 0;
+    if (!ImGui::GetIO().WantTextInput) return 0;
+    uint64_t now = plat_now_ns(), last = __atomic_load_n(&g_last_point_ns, __ATOMIC_RELAXED);
+    if (!last || now < last) return 0;
+    return (now - last) / 1000000ull < OVERLAY_TEXT_POINTER_MS ? 1 : 0;
+}
 void overlay_toggle_settings(void) {
     if (!g_enabled) return;
     if (g_forge_over) { set_open(false); return; }  // (back to the settings under it)
@@ -302,6 +323,7 @@ static void apply_input(ImGuiIO &io) {
             io.AddMousePosEvent(e.x, e.y);
             break;
         case Ev::BUTTON:
+            if (e.down) __atomic_store_n(&g_last_point_ns, plat_now_ns(), __ATOMIC_RELAXED);
             io.AddMouseSourceEvent(e.touch ? ImGuiMouseSource_TouchScreen : ImGuiMouseSource_Mouse);
             io.AddMousePosEvent(e.x, e.y);
             io.AddMouseButtonEvent(e.button, e.down);

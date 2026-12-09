@@ -840,6 +840,9 @@ static void create_swapchain(void) {
     if (g_hdr_out) hdr_send_metadata(true);
     LOG("[vk] swapchain %ux%u, %u images (asked for %u), format %d%s\n", ext.width, ext.height, g_vk.sc_count, count, sf.format,
         g_hdr_out == HDR_OUT_PQ ? " (HDR10)" : g_hdr_out == HDR_OUT_SCRGB ? " (scRGB)" : "");
+    LOG("[vk] swapchain details: colorSpace %d, compositeAlpha %#x (surface offers %#x), presentMode %d, preTransform %#x "
+        "(current %#x), clipped %d\n", sf.colorSpace, alpha, caps.supportedCompositeAlpha, (int)present_mode(), transform,
+        caps.currentTransform, 1);
 }
 
 static void recreate_swapchain(void) {
@@ -979,6 +982,23 @@ static bool frame_begin(bool direct) {
     if (configured_msaa < 0) configured_msaa = g_config.msaa;
     if (msaa != configured_msaa) { vk_set_msaa((uint32_t)msaa); configured_msaa = msaa; }
 #ifdef __OHOS__
+    /* The ability follows the device (auto_rotation): turning the phone gives the surface a new
+       extent while our swapchain still has the old shape, and the picture stays in the old
+       orientation. Polled every 30 frames - a driver query per frame is a needless round trip. */
+    { static int turn_tick;
+      if (++turn_tick >= 30 && g_vk.surface) {
+          turn_tick = 0;
+          VkSurfaceCapabilitiesKHR tc;
+          if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_vk.phys, g_vk.surface, &tc) == VK_SUCCESS &&
+              tc.currentExtent.width != UINT32_MAX && tc.currentExtent.height != UINT32_MAX &&
+              tc.currentExtent.width && tc.currentExtent.height &&
+              (tc.currentExtent.width != g_vk.sc_extent.width || tc.currentExtent.height != g_vk.sc_extent.height)) {
+              LOG("[vk] the surface turned: %ux%u -> %ux%u (the swapchain is made again)\n",
+                  g_vk.sc_extent.width, g_vk.sc_extent.height, tc.currentExtent.width, tc.currentExtent.height);
+              recreate_swapchain();
+          }
+      }
+    }
     /* The surface can legitimately differ from the SDL window (a system floating
        window shrinks the XComponent; the SDL window stays at the launch size).
        Comparing them rebuilt the swapchain every frame (~hundreds of rebuilds when
@@ -1112,6 +1132,34 @@ static void frame_end(const char *shot_path) {
         b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, NULL, 0, NULL, 1, &b);
+    }
+    {   /* control "fill 1" / MHGU_PROBE_FILL=1: paint the whole window image magenta before presenting it.
+           Tells "the picture is black" (the game/render side) apart from "the picture never reaches the screen"
+           (compositor, alpha, surface binding): magenta on screen means the present path is fine. */
+        extern int g_probe_fill;
+        static int fill_env = -1;
+        if (fill_env < 0) { const char *fv = getenv("MHGU_PROBE_FILL"); fill_env = fv ? atoi(fv) : 0; }
+        if (fill_env || g_probe_fill) {
+            VkImageMemoryBarrier fb = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                                       .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                                       .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+                                       .oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                                       .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                       .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                       .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                       .image = g_vk.sc_images[img],
+                                       .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 0, 0, NULL, 0, NULL, 1, &fb);
+            VkClearColorValue mfill = {.float32 = {1.0f, 0.0f, 1.0f, 1.0f}};
+            VkImageSubresourceRange rr = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdClearColorImage(cb, g_vk.sc_images[img], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &mfill, 1, &rr);
+            fb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            fb.dstAccessMask = 0;
+            fb.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            fb.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, NULL, 0, NULL, 1, &fb);
+        }
     }
     if (!done_sem[img]) done_sem[img] = binary_semaphore();
     uint64_t seq = vk_pending_seq();

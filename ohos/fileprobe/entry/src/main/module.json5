@@ -1,0 +1,36 @@
+{
+  "module": {
+    "name": "entry", "type": "entry",
+    "description": "$string:module_desc",
+    "mainElement": "EntryAbility",
+    "deviceTypes": ["default", "tablet"],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "metadata": [
+      { "name": "ohos.fileshare.supportPreservePersistentPermission", "value": "true" }
+    ],
+    "requestPermissions": [
+      { "name": "ohos.permission.FILE_ACCESS_PERSIST", "reason": "$string:perm_reason",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" } },
+      { "name": "ohos.permission.READ_WRITE_DOWNLOAD_DIRECTORY", "reason": "$string:perm_reason",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" } },
+      { "name": "ohos.permission.READ_WRITE_DOCUMENTS_DIRECTORY", "reason": "$string:perm_reason",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" } }
+    ],
+    "abilities": [
+      {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "description": "$string:ability_desc",
+        "icon": "$media:layered_image",
+        "label": "$string:entry_name",
+        "startWindowIcon": "$media:app_icon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true,
+        "orientation": "auto_rotation_landscape",
+        "skills": [ { "entities": ["entity.system.home"], "actions": ["action.system.home"] } ]
+      }
+    ]
+  }
+}

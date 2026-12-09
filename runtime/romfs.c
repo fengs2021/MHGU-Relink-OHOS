@@ -99,6 +99,187 @@ static Dir *scan(const char *path, const char *name, int depth) {
     return dir;
 }
 
+
+// ---- directory index cache -------------------------------------------------
+// A read-through directory walk costs one IPC per entry on OHOS when the game's
+// folder is the player's own (not the app sandbox): 35k files took ~89 s, enough
+// to look like a hang. The walk's result is therefore cached: a flat list of
+// "<path>\t<size>" lines plus a fingerprint of the base folder. A later start
+// rebuilds the tree from that file in well under a second and only falls back to
+// the real walk when the folder changed or the cache is missing/corrupt.
+static int tree_files(const Dir *d);
+static void free_tree(Dir *d);
+#define ROMFS_IDX_MAGIC "MHGUROMIDX2"
+
+static void index_path(char *out, size_t size) {
+    const char *home = getenv("MHGU_HOME");
+    snprintf(out, size, "%s/romfs_index.cache", (home && *home) ? home : ".");
+}
+
+// Fingerprint: the base folder's own identity and mtime (files added/removed/replaced
+// inside it bump the mtime; a different folder is a different inode).
+static void index_fingerprint(const char *base, uint64_t *ino, uint64_t *mt, uint64_t *sz) {
+    struct stat st;
+    *ino = *mt = *sz = 0;
+    if (stat(base, &st) != 0) return;
+    *ino = (uint64_t)st.st_ino;
+    *mt = (uint64_t)st.st_mtime;
+    *sz = (uint64_t)st.st_size;
+}
+
+// Insert "<a>/<b>/<c>" (relative to the RomFS root) with its size.
+static void index_insert(Dir *root, const char *rpath, uint64_t size) {
+    char buf[1200];
+    snprintf(buf, sizeof buf, "%s", rpath);
+    Dir *d = root;
+    char *p = buf;
+    for (;;) {
+        char *slash = strchr(p, '/');
+        if (!slash) break;              // last segment: the file itself
+        *slash = 0;
+        Dir *c = NULL;
+        for (int i = 0; i < d->ndirs; i++)
+            if (!strcmp(d->dirs[i]->name, p)) { c = d->dirs[i]; break; }
+        if (!c) { c = calloc(1, sizeof *c); c->name = strdup(p); add_dir(d, c); }
+        d = c;
+        p = slash + 1;
+    }
+    Dir *parent = d;
+    File *f = calloc(1, sizeof *f);
+    f->name = strdup(p);
+    f->rpath = strdup(rpath);
+    f->size = size;
+    add_file(parent, f);
+    // path/orig stay NULL here: they are filled in with the base dir below.
+}
+
+// Load the cached tree. NULL when absent, stale or unreadable.
+static Dir *index_load(const char *base) {
+    char path[1200];
+    index_path(path, sizeof path);
+    FILE *f = fopen(path, "r");
+    if (!f) return NULL;
+    char magic[32] = {0};
+    uint64_t ino = 0, mt = 0, sz = 0;
+    char cached_base[1200] = {0};
+    if (fscanf(f, "%31s %llu %llu %llu", magic, (unsigned long long *)&ino,
+               (unsigned long long *)&mt, (unsigned long long *)&sz) != 4) {
+        fclose(f); return NULL;
+    }
+    if (!fgets(cached_base, sizeof cached_base, f)) { fclose(f); return NULL; }
+    cached_base[strcspn(cached_base, "\r\n")] = 0;
+    if (strcmp(magic, ROMFS_IDX_MAGIC) || strcmp(cached_base, base)) {
+        LOG("[romfs] index: base folder changed, walking instead\n");
+        fclose(f); return NULL;
+    }
+    uint64_t cino, cmt, csz;
+    index_fingerprint(base, &cino, &cmt, &csz);
+    if (cino != ino || cmt != mt || csz != sz) {
+        LOG("[romfs] index: folder changed (mtime), walking instead\n");
+        fclose(f); return NULL;
+    }
+    Dir *root = calloc(1, sizeof *root);
+    root->name = strdup("");
+    char line[1400];
+    int n = 0;
+    int declared = -1;
+    while (fgets(line, sizeof line, f)) {
+        if (!strncmp(line, "END ", 4)) { declared = atoi(line + 4); continue; }
+        char *tab = strchr(line, '\t');
+        if (!tab) continue;
+        *tab = 0;
+        uint64_t fsize = strtoull(tab + 1, NULL, 10);
+        line[strcspn(line, "\r\n")] = 0;
+        if (line[0]) { index_insert(root, line, fsize); n++; }
+    }
+    fclose(f);
+    if (declared < 0 || declared != n) {
+        LOG("[romfs] index: incomplete (%d of %d), walking instead\n", n, declared);
+        free_tree(root);
+        return NULL;
+    }
+    // The flat cache stores the RomFS-relative path: build the host path from it
+    // (cf->name alone would lose the parent folders).
+    {
+        Dir *stack[4096]; int sp = 0; stack[sp++] = root;
+        while (sp) {
+            Dir *d = stack[--sp];
+            for (int i = 0; i < d->nfiles; i++) {
+                File *cf = d->files[i];
+                size_t l = strlen(base) + strlen(cf->rpath) + 2;
+                cf->path = malloc(l);
+                snprintf(cf->path, l, "%s/%s", base, cf->rpath);
+            }
+            for (int i = 0; i < d->ndirs; i++) if (sp < 4096) stack[sp++] = d->dirs[i];
+        }
+    }
+    LOG("[romfs] index hit: %d files from cache\n", n);
+    return root;
+}
+
+static void index_write_tree(FILE *f, const Dir *d, const char *prefix) {
+    for (int i = 0; i < d->nfiles; i++) {
+        const File *cf = d->files[i];
+        if (prefix[0]) fprintf(f, "%s/%s\t%llu\n", prefix, cf->name, (unsigned long long)cf->size);
+        else fprintf(f, "%s\t%llu\n", cf->name, (unsigned long long)cf->size);
+    }
+    for (int i = 0; i < d->ndirs; i++) {
+        const Dir *c = d->dirs[i];
+        char next[1200];
+        if (prefix[0]) snprintf(next, sizeof next, "%s/%s", prefix, c->name);
+        else snprintf(next, sizeof next, "%s", c->name);
+        index_write_tree(f, c, next);
+    }
+}
+
+static void index_save(const char *base, const Dir *root) {
+    char path[1200];
+    index_path(path, sizeof path);
+    char tmp[1300];
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *f = fopen(tmp, "w");
+    if (!f) return;
+    uint64_t ino, mt, sz;
+    index_fingerprint(base, &ino, &mt, &sz);
+    fprintf(f, "%s\n%llu %llu %llu\n%s\n", ROMFS_IDX_MAGIC,
+            (unsigned long long)ino, (unsigned long long)mt, (unsigned long long)sz, base);
+    index_write_tree(f, root, "");
+    /* A completion marker: a cache cut short (the walk failed mid-way, the process was
+       killed) would otherwise load as a valid but incomplete tree and the game would
+       fail to find resources — the black screen seen earlier. */
+    fprintf(f, "END %d\n", tree_files(root));
+    if (fclose(f) == 0) rename(tmp, path);
+    else unlink(tmp);
+}
+
+// The walk, cached.
+static Dir *scan_cached(const char *base_dir) {
+    /* MHGU_ROMFS_INDEX=0 disables the cache. It is on by default, but a cache written by
+       an older build (or during a partially-copied romfs) can describe a tree that does
+       not match the files on disk, which shows up as the game hanging on a black screen. */
+    if (getenv("MHGU_ROMFS_INDEX") && !strcmp(getenv("MHGU_ROMFS_INDEX"), "0")) {
+        uint64_t t0 = plat_now_ns();
+        Dir *r0 = scan(base_dir, "", 0);
+        LOG("[boot] romfs walked (index off): %d files in %.3f s\n", r0 ? tree_files(r0) : 0, (plat_now_ns() - t0) / 1e9);
+        return r0;
+    }
+    uint64_t t = plat_now_ns();
+    Dir *root = index_load(base_dir);
+    if (root) {
+        LOG("[boot] romfs index cached: %d files in %.3f s\n", tree_files(root), (plat_now_ns() - t) / 1e9);
+        return root;
+    }
+    t = plat_now_ns();
+    root = scan(base_dir, "", 0);
+    if (root) {
+        LOG("[boot] romfs directory walked: %d files in %.3f s\n", tree_files(root), (plat_now_ns() - t) / 1e9);
+        // Fill the host paths the flat cache omits, then store it for next time.
+        // (scan() already set path/orig; nothing to backfill)
+        index_save(base_dir, root);
+    }
+    return root;
+}
+
 static Dir *prepared_root;
 static char *prepared_path;
 
@@ -122,7 +303,7 @@ int romfs_prepare_base(const char *base_dir) {
     free_tree(prepared_root);
     free(prepared_path);
     uint64_t t = plat_now_ns();
-    prepared_root = scan(base_dir, "", 0);
+    prepared_root = scan_cached(base_dir);
     prepared_path = prepared_root ? strdup(base_dir) : NULL;
     int n = prepared_root ? tree_files(prepared_root) : 0;
     LOG("[boot] base romfs: %d files scanned once in %.3f s\n", n, (plat_now_ns() - t) / 1e9);
@@ -305,7 +486,7 @@ static bool build(RomfsImage *im, const char *base_dir, const char *const *overl
         free(prepared_path);
         prepared_path = NULL;
     }
-    if (!root) root = scan(base_dir, "", 0);
+    if (!root) root = scan_cached(base_dir);
     if (!root) { LOG("[romfs] cannot read %s\n", base_dir); return false; }
     // The game looks its files up by their exact names, and some dump tools (yuzu's) spell the top folder NativeNX:
     // the image calls it nativeNX whatever its spelling on disk (issue #147; main.c's game_files_problem catches

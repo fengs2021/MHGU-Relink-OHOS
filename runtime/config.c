@@ -1866,7 +1866,7 @@ void config_load(void) {
     config_store_loaded(&g_config);
     const SDL_DisplayMode *dm = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
     desktop_w = dm ? dm->w : 1920, desktop_h = dm ? dm->h : 1080;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
     // (the game is always landscape, but a phone that is locked or still upright says otherwise: the 3D picture and the
     // HUD would be laid out for that shape, narrow, with black at the sides, until the next start)
     if (desktop_h > desktop_w) {
@@ -1939,7 +1939,15 @@ void config_load(void) {
     }
 
     int tw = g_config.width, th = g_config.height;  // (Borderless shows the image at the desktop size)
+#ifdef __OHOS__
+    /* HarmonyOS has no desktop to share: the XComponent fills the panel, so Borderless IS the screen.
+       Clamping to Resolution (1920x1080) laid the picture out for 16:9 inside a 19.5:9 panel: black bars
+       at the sides and a HUD that stopped short of the edges. The picture's shape follows the panel now
+       (wider than 16:9 shows more to the sides; exec.c and the HUD follow the aspect). */
+    if (g_config.display_mode == DISPLAY_BORDERLESS) tw = desktop_w, th = desktop_h;
+#else
     if (g_config.display_mode == DISPLAY_BORDERLESS) tw = tw < desktop_w ? tw : desktop_w, th = th < desktop_h ? th : desktop_h;
+#endif
     // The picture's shape: the window's or AspectRatio's. The game lays its HUD out for 16:9; on a narrower picture it keeps
     // that shape, smaller, its parts at the top and bottom edges (nvn/vulkan/exec.c). Android: down to 5:4, a console's 4:3
     // screen filled. Wider than 16:9 shows more to the sides, narrower more above and below (camera_fovy, gen.py PATCHES).

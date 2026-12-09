@@ -18,6 +18,15 @@
         "name": "ohos.permission.FILE_ACCESS_PERSIST",
         "reason": "$string:perm_file_reason",
         "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+      },
+      {
+        // WebDAV cloud saves (Jianguoyun) go through libcurl in the native runtime: without INTERNET
+        // the sandboxed process cannot reach netd's DNS proxy and every host resolves to nothing
+        // ("resolve dns name 'dav.jianguoyun.com:443'"). normal level, granted on install.
+        "name": "ohos.permission.INTERNET"
+      },
+      {
+        "name": "ohos.permission.GET_NETWORK_INFO"
       }
     ],
     "abilities": [
@@ -30,7 +39,11 @@
         "startWindowIcon": "$media:app_icon",
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
-        "orientation": "landscape",
+        // Follow the device within landscape (left/right held): turning the phone the other way
+        // turns the picture, and the Vulkan swapchain is remade when the surface's extent changes
+        // (runtime/nvn/vulkan/device.c frame_begin). Portrait stays landscape - a 16:9 game in a
+        // portrait buffer is a thin strip in the middle of the screen.
+        "orientation": "auto_rotation_landscape",
         "skills": [ { "entities": ["entity.system.home"], "actions": ["action.system.home"] } ]
       }
     ]

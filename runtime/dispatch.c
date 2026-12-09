@@ -401,8 +401,15 @@ void dispatch_thread_done(Cpu *c) {  // (its thread has left the guest's code fo
     free(dc);
 }
 
+/* Recent dispatch targets: when the guest jumps to an address with no code (a NULL function pointer
+   called through a table, the port's own blind spot), the call chain that led there is what identifies
+   the caller. Only the slow path records, so the hot path costs nothing. */
+static uint32_t g_recent[32];
+static int g_recent_n;
+
 static GuestFn dispatch_slow(Cpu *c, DEntry *dcache) {
     uint32_t pc = c->pc;
+    g_recent[g_recent_n & 31] = pc, g_recent_n++;
     if (pc >= HLE_BASE && pc < HLE_BASE + HLE_SIZE) {
         rt_unwind_point();
         int i = (int)((pc - HLE_BASE) / 16);
@@ -431,6 +438,44 @@ static GuestFn dispatch_slow(Cpu *c, DEntry *dcache) {
         bool mod = mods_jump_note(pc, note, sizeof note);
         int who = rt_blame_guest(c->r[14], EXIT_CRASH_RECOMP);
         rt_blame(mod ? EXIT_CRASH_SUBSDK : who == EXIT_CRASH_GAME ? EXIT_CRASH_RECOMP : who);
+        {   /* Who called it: the last dispatch targets, the stack's return-address candidates, and the
+               registers a blind indirect call goes through (x16/x17 hold the target of a blr). */
+            uint32_t off2;
+            const char *s2;
+            LOG("[dispatch] x16=%x x17=%x r12=%x sp=%x\n", c->r[16], c->r[17], c->r[12], c->r[13]);
+            LOG("[dispatch] recent targets:");
+            for (int k = 31; k >= 0; k--) {
+                uint32_t v = g_recent[(g_recent_n - k) & 31];
+                if (!v) continue;
+                s2 = loader_symbol_at(v, &off2);
+                LOG(" %x(%s+%x)", v, s2 ? s2 : "?", off2);
+            }
+            LOG("\n[dispatch] stack candidates:");
+            { const uint32_t *sp = (const uint32_t *)(uintptr_t)(G2H(c->r[13]));
+              for (int k = 0; k < 64; k++) {
+                  uint32_t v = sp[k];
+                  if (v < 0x10000 || v >= 0x8000000) continue;
+                  s2 = loader_symbol_at(v, &off2);
+                  LOG(" [%d]=%x(%s+%x)", k, v, s2 ? s2 : "?", off2);
+              }
+            }
+            LOG("\n");
+        }
+        /* A call through a NULL function pointer (an import left at 0 by a missing or weak symbol) used to end the
+           app. Treat it as an unimplemented import instead: it returns 0 like hle_unimplemented does, so the game
+           keeps running and the log says who called it. MHGU_NULL_CALL=fatal restores the old behaviour. */
+        if (pc == 0) {
+            static int mode = -1;
+            if (mode < 0) { const char *e = getenv("MHGU_NULL_CALL"); mode = (e && !strcmp(e, "fatal")) ? 1 : 0; }
+            if (!mode) {
+                uint32_t off3;
+                const char *s3 = loader_symbol_at(c->r[14], &off3);
+                LOG("[dispatch] NULL call from lr=%x (%s+%x): treated as an unimplemented import (returns 0)\n",
+                    c->r[14], s3 ? s3 : "?", off3);
+                unimpl_pc = pc;
+                return hle_unimplemented;
+            }
+        }
         FATAL("no function at %x (lr=%x %s+%x)%s%s\n", pc, c->r[14], s ? s : "?", off, mod ? "\n  " : "", mod ? note : "");
     }
     unsigned h = (pc >> 2) & (DCACHE - 1);

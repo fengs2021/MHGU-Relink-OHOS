@@ -130,7 +130,7 @@ static void start_upload(void) {
 #else
     localtime_r(&now, &tm);
 #endif
-    strftime(stamp, sizeof stamp, "PC_MHGU_%Y%m%d_%H%M%S.zip", &tm);
+    strftime(stamp, sizeof stamp, "OHOS_MHGU_%Y%m%d_%H%M%S.zip", &tm);  // (the platform prefix: PC / Android / OHOS)
     std::string name = stamp;
     std::thread([user, pass, path, name]() {
         char why[512] = "";

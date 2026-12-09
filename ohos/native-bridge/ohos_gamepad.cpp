@@ -23,6 +23,7 @@ static void on_button(const struct GamePad_ButtonEvent *ev, int sdl_btn) {
     core_gamepad(0, 0, 0);  // lazy: attach the virtual pad on first input
     GamePad_Button_ActionType act = UP;
     if (OH_GamePad_ButtonEvent_GetButtonAction(ev, &act) != GAME_CONTROLLER_SUCCESS) return;
+    if (act == DOWN) fprintf(stderr, "[gamepad] button %d down\n", sdl_btn);  // (proof the Kit delivers)
     core_gamepad(1, sdl_btn, act == DOWN ? 1 : 0);
 }
 #define BTN_CB(name, sdlidx) \
@@ -73,11 +74,13 @@ static void cb_axis_dpad(const struct GamePad_AxisEvent *ev) {
     double hx = 0, hy = 0;
     OH_GamePad_AxisEvent_GetHatXAxisValue(ev, &hx);
     OH_GamePad_AxisEvent_GetHatYAxisValue(ev, &hy);
-    // Hat axes are -1/0/1: press/release the four DPAD buttons accordingly
-    core_gamepad(1, 13, hx < -0.5 ? 1 : 0);
-    core_gamepad(1, 14, hx >  0.5 ? 1 : 0);
-    core_gamepad(1, 11, hy >  0.5 ? 1 : 0);
-    core_gamepad(1, 12, hy < -0.5 ? 1 : 0);
+    /* Hat axes are -1/0/1. The Kit reports Y as "up is negative" (screen convention), while
+       SDL_GAMEPAD_BUTTON_DPAD_UP is what a positive-up reading maps to: without the swap the
+       d-pad's up and down came out mirrored on the phone. */
+    core_gamepad(1, 13, hx < -0.5 ? 1 : 0);   // DPAD_LEFT
+    core_gamepad(1, 14, hx >  0.5 ? 1 : 0);   // DPAD_RIGHT
+    core_gamepad(1, 11, hy < -0.5 ? 1 : 0);   // DPAD_UP
+    core_gamepad(1, 12, hy >  0.5 ? 1 : 0);   // DPAD_DOWN
 }
 
 static void ensure_monitors(void);
@@ -128,3 +131,5 @@ static void ensure_monitors(void) {
     logc("DpadAxis", OH_GamePad_Dpad_RegisterAxisInputMonitor(cb_axis_dpad));
     fprintf(stderr, "[gamepad] GameControllerKit monitors registered (lazy)\n");
 }
+
+extern "C" void core_gamepad_register_monitors(void) { ensure_monitors(); }

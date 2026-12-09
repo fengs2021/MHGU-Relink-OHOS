@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <!-- MHGU OM foreground: crossed great-sword fangs emblem, Monster Hunter gold-on-dark style -->
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4D06A"/>
+      <stop offset="0.55" stop-color="#D4A02A"/>
+      <stop offset="1" stop-color="#9A6E12"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EDEDF2"/>
+      <stop offset="1" stop-color="#9B9BA8"/>
+    </linearGradient>
+  </defs>
+  <!-- left blade (diagonal up) -->
+  <g>
+    <path d="M30 84 L62 34 L66 30 L70 34 L64 44 L38 88 Q34 92 30 90 Z" fill="url(#steel)" stroke="#4a4a55" stroke-width="0.8"/>
+    <path d="M62 34 L66 30 L70 34 L64 44 Z" fill="#C9C9D4"/>
+    <rect x="30.5" y="80" width="10" height="3.4" rx="1.2" transform="rotate(-56 35 82)" fill="#7A5A18"/>
+    <path d="M27 88 L37 78 L40 81 L30 91 Z" fill="url(#gold)"/>
+  </g>
+  <!-- right blade (diagonal down, mirrored) -->
+  <g>
+    <path d="M78 84 L46 34 L42 30 L38 34 L44 44 L70 88 Q74 92 78 90 Z" fill="url(#steel)" stroke="#4a4a55" stroke-width="0.8"/>
+    <path d="M46 34 L42 30 L38 34 L44 44 Z" fill="#C9C9D4"/>
+    <path d="M81 88 L71 78 L68 81 L78 91 Z" fill="url(#gold)"/>
+  </g>
+  <!-- central fang emblem (sharp dual fang) -->
+  <path d="M54 24
+           C58 32 60 38 59 46
+           C58 54 54 58 54 62
+           C54 58 50 54 49 46
+           C48 38 50 32 54 24 Z"
+        fill="url(#gold)" stroke="#8A6410" stroke-width="0.7"/>
+  <!-- small fangs flanking -->
+  <path d="M45 30 C47.5 36 48 41 47.5 46 C46.5 42 44.5 36 45 30 Z" fill="url(#gold)" opacity="0.9"/>
+  <path d="M63 30 C60.5 36 60 41 60.5 46 C61.5 42 63.5 36 63 30 Z" fill="url(#gold)" opacity="0.9"/>
+  <!-- crossing rivet -->
+  <circle cx="54" cy="66" r="3.2" fill="url(#gold)" stroke="#8A6410" stroke-width="0.6"/>
+  <circle cx="54" cy="66" r="1.2" fill="#6E4E0E"/>
+</svg>

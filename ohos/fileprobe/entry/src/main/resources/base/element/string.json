@@ -1,0 +1,8 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "OHOS file access probe" },
+    { "name": "ability_desc", "value": "FileProbe" },
+    { "name": "entry_name", "value": "FileProbe" },
+    { "name": "perm_reason", "value": "Access the user's document folder to read game mods" }
+  ]
+}

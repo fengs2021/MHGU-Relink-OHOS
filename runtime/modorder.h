@@ -26,6 +26,9 @@ int mods_installed(ModEntry *out, int max);
 // Writes mods/load_order.txt for the list, in this order (mods that are off as "# off: name"); false with `err`
 // set when it can't
 bool mods_save_order(const ModEntry *e, int n, char *err, size_t errsz);
+// Deletes every mod folder in mods_dir() (load_order.txt is kept but rewritten empty). false with err
+// set when any folder refused to go.
+bool mods_clear_all(char *err, size_t errsz);
 
 // What a mod pair changes in common
 #define MODSCAN_FIELD 160

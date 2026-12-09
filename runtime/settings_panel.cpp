@@ -2550,6 +2550,26 @@ void mods_rows(std::vector<Row> &r) {
             }
         mods.scan.reset();
     });
+    // Clear: delete every mod folder in the mods directory (phones: the sandbox copy the file manager
+    // cannot reach). Two taps - arm, then confirm - so a stray tap cannot wipe 500 MB of mods.
+    static bool clear_armed = false;
+    action(r, "mods.clearall",
+           clear_armed ? tr("Confirm: delete ALL mods now?") : tr("Clear all mods (delete the folders)"),
+           []() {
+               if (!clear_armed) {
+                   clear_armed = true;
+                   return;
+               }
+               clear_armed = false;
+               char err[256] = "";
+               bool ok = mods_clear_all(err, sizeof err);
+               mods.draft.clear();
+               s.saved_notice = false;
+               s.error = ok ? tr("All mods deleted. Press Save, then restart.")
+                            : (err[0] ? err : tr("Delete failed."));
+               fprintf(stderr, "[mods] clear all: %s\n", ok ? "ok" : err);
+           },
+           !mods.draft.empty());
     // Forge's menu (its plugins' settings) opens with a key (Insert): with a controller alone (an Android TV box) this
     // row is the way in. It opens over this menu, which waits under it; closing it comes back here (runtime/overlay.cpp).
     header(r, "mods.forge.header", tr("Forge plugins"));

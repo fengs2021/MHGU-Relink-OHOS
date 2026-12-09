@@ -312,6 +312,7 @@ char g_burst_name[200];
 int g_burst_left, g_burst_index;
 volatile int g_dump_request;
 volatile int g_hudtrace_request;  // (debug) "hudtrace": nvn/vulkan/exec.c logs the next frame's HUD quads
+int g_probe_fill;                  // (debug) "fill 1": device.c paints the window image magenta before presenting it
 static void control_poll(void) {
     static const char *path = (const char *)1;
     static long done;
@@ -338,6 +339,7 @@ static void control_poll(void) {
             if (!strcmp(cmd, "msaa")) { void vk_set_msaa(uint32_t); vk_set_msaa((uint32_t)atoi(arg)); continue; }
             if (!strcmp(cmd, "gpuprof")) { extern volatile int g_gpuprof_request; g_gpuprof_request = 1; continue; }
             if (!strcmp(cmd, "hudtrace")) { g_hudtrace_request = 1; continue; }
+            if (!strcmp(cmd, "fill")) { g_probe_fill = atoi(arg) != 0; LOG("[probe] window image fill %d\n", g_probe_fill); continue; }
             if (!strcmp(cmd, "pieces")) { void menulearn_request_log(void); menulearn_request_log(); continue; }
             if (!strcmp(cmd, "dump")) { g_dump_request = atoi(arg) > 0 ? atoi(arg) : 1; continue; }
             if (!strcmp(cmd, "memsave")) {  // memsave <guest hex address> <hex bytes> <file>: raw guest memory to a file

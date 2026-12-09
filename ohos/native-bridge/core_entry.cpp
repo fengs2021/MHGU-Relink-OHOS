@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include <sys/stat.h>
+#include <dirent.h>
 #include <unistd.h>
 #include <hilog/log.h>
 #include <native_window/external_window.h>
@@ -117,7 +118,12 @@ extern "C" int core_cloudList(const char *user, const char *pass, char *out, int
 /* Text input bridge: the game's SWKBD calls SDL_StartTextInput; our OHOS video backend has no IME,
    so ArkTS shows a native TextInput and pushes committed text back as SDL_EVENT_TEXT_INPUT. */
 extern "C" bool textinput_active(void);
-extern "C" int core_isTextInput(void) { return textinput_active() ? 1 : 0; }
+extern "C" int overlay_wants_text(void);  // (runtime/overlay.cpp)
+extern "C" int core_isTextInput(void) {
+    /* Either the game's software keyboard or one of the runtime's own ImGui fields
+       (settings pages such as cloud save) is asking for text. */
+    return (textinput_active() || overlay_wants_text()) ? 1 : 0;
+}
 /* Official system IME (replaces the ArkTS TextInput overlay). */
 extern "C" int core_imeStart(void);
 extern "C" int core_imeStop(void);
@@ -177,14 +183,35 @@ extern "C" void core_touch(int action, float nx, float ny, int id) {
     e.tfinger.dx = 0;
     e.tfinger.dy = 0;
     e.tfinger.pressure = 1.0f;
-    SDL_PushEvent(&e);
+    /* SDL's event queue is bounded and PushEvent silently drops when it is full. Losing a
+       FINGER_UP leaves the on-screen button pressed for good ("the buttons stick when tapping
+       fast"), so make room: motion events are the ones flooding the queue during a slide. */
+    if (!SDL_PushEvent(&e)) {
+        SDL_FlushEvent(SDL_EVENT_FINGER_MOTION);
+        SDL_PumpEvents();
+        if (!SDL_PushEvent(&e)) {
+            SDL_FlushEvent(SDL_EVENT_MOUSE_MOTION);
+            SDL_PumpEvents();
+            if (!SDL_PushEvent(&e)) {
+                static int warned = 0;
+                if (!warned) { warned = 1; LOG("core_touch: event queue full, a touch event was dropped"); }
+            }
+        }
+    }
 }
 
 /* Gamepad bridge: the ArkTS layer (@ohos.multimodalInput) forwards real controller
    events here, and we drive an SDL virtual gamepad that host_input.c reads just like
    a physical pad. action: 0=attach pad, 1=button(idx,val), 2=axis(idx,val -32768..32767). */
 static SDL_Joystick *g_vpad;
+extern "C" void core_gamepad_register_monitors(void);  // ohos_gamepad.cpp
+
 extern "C" int core_gamepad(int action, int idx, int val) {
+    /* action 9: register the GameControllerKit monitors only. Attaching a virtual pad
+       here would tell the runtime a controller is connected, and its Auto touch-control
+       setting hides the on-screen buttons (gear only). The pad is attached on the first
+       real button/axis event instead. */
+    if (action == 9) { core_gamepad_register_monitors(); return 0; }
     if (action == 0) {
         if (g_vpad) return 0;  // already attached
         SDL_VirtualJoystickDesc d;
@@ -204,23 +231,15 @@ extern "C" int core_gamepad(int action, int idx, int val) {
         LOG("core_gamepad: attach id=%u %s", (unsigned)id, g_vpad ? "ok" : SDL_GetError());
         return g_vpad ? 0 : -1;
     }
+    if (action == 9) return 0;  // (register-only calls are handled by the gamepad module)
     if (!g_vpad) return -2;
     if (action == 1) {  // button
         if (idx < 0 || idx >= SDL_GAMEPAD_BUTTON_COUNT) return -3;
         SDL_SetJoystickVirtualButton(g_vpad, (SDL_GamepadButton)idx, val ? true : false);
-        /* Also push a gamepad event: host_input.c sets g_last_dev=0 only on
-           SDL_EVENT_GAMEPAD_BUTTON_DOWN. That decides whether the game shows
-           controller prompts or keyboard key caps (hle/prompts.c). Without this
-           the game would keep showing keyboard prompts even though a pad is used. */
-        {
-            SDL_Event e;
-            SDL_zero(e);
-            e.type = val ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
-            e.gbutton.type = (SDL_EventType)e.type;
-            e.gbutton.which = SDL_GetJoystickID(g_vpad);
-            e.gbutton.button = (Uint8)idx;
-            SDL_PushEvent(&e);
-        }
+        /* No extra SDL_PushEvent: SDL_SetJoystickVirtualButton already queues
+           SDL_EVENT_GAMEPAD_BUTTON_DOWN/UP (which host_input.c uses to set g_last_dev=0 and to
+           flip the controller prompts). Pushing a second copy made every physical press arrive
+           twice, which the game read as a double tap. */
         return 0;
     }
     if (action == 2) {  // axis: OHOS gives -100..100 or raw; SDL wants -32768..32767
@@ -257,6 +276,62 @@ static void *core_main_thread(void *arg) {
 }
 
 static char g_config_dir[1024] = {0};
+
+/* ---- tiny file helpers for the direct-read migration -------------------------------------- */
+static bool path_exists(const char *p) {
+    struct stat st;
+    return stat(p, &st) == 0;
+}
+static void mkdirs_simple(const char *p) {
+    char tmp[1400];
+    snprintf(tmp, sizeof tmp, "%s", p);
+    for (char *q = tmp + 1; *q; q++) {
+        if (*q == '/') { *q = 0; mkdir(tmp, 0755); *q = '/'; }
+    }
+    mkdir(tmp, 0755);
+}
+static void copy_file_simple(const char *src, const char *dst) {
+    FILE *a = fopen(src, "rb");
+    if (!a) return;
+    FILE *b = fopen(dst, "wb");
+    if (!b) { fclose(a); return; }
+    char buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, a)) > 0) {
+        if (fwrite(buf, 1, n, b) != n) break;
+    }
+    fclose(a);
+    fclose(b);
+}
+/* Copies files that the destination lacks; never overwrites newer data already there. */
+static void copy_tree_missing(const char *src, const char *dst, int depth) {
+    if (depth > 12) return;
+    DIR *d = opendir(src);
+    if (!d) return;
+    mkdirs_simple(dst);
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char s[1400], t[1400];
+        snprintf(s, sizeof s, "%s/%s", src, e->d_name);
+        snprintf(t, sizeof t, "%s/%s", dst, e->d_name);
+        struct stat st;
+        if (stat(s, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) {
+            copy_tree_missing(s, t, depth + 1);
+        } else if (!path_exists(t)) {
+            copy_file_simple(s, t);
+        }
+    }
+    closedir(d);
+}
+static bool has_save_in(const char *saves) {
+    char p[1500];
+    snprintf(p, sizeof p, "%s/system", saves);          // default layout: contents directly in Saves/
+    if (path_exists(p)) return true;
+    snprintf(p, sizeof p, "%s/save_0/system", saves);   // custom / save_0 layout
+    return path_exists(p);
+}
 extern "C" int core_start(const char *files, const char *game, const char *config) {
     snprintf(g_files, sizeof(g_files), "%s", files ? files : "");
     snprintf(g_game, sizeof(g_game), "%s", game ? game : "");
@@ -280,8 +355,129 @@ extern "C" int core_start(const char *files, const char *game, const char *confi
                                       // the picked folder is read-only through the file service, so native writes
                                       // (config .tmp + rename, saves) fail there (NX2Harmony does the same).
     setenv("MHGU_DATA_DIR", g_game, 1);
+    /* ---- direct-read mode ----------------------------------------------------------------
+       The launcher passes the player's REAL folders (game + config) and sets MHGU_DIRECT=1.
+       Then nothing is mirrored into the sandbox: the config .ini, Saves/, mods/ and the game
+       files are opened by their POSIX paths. Works where the picked folder is a real path
+       (e.g. Download/...); a file-service virtual area (HO_DATA_EXT_MISC/...) cannot be opened
+       natively, which is what the probe below reports. */
+    const bool direct = getenv("MHGU_DIRECT") && strcmp(getenv("MHGU_DIRECT"), "1") == 0;
+    if (direct && g_config_dir[0]) {
+        chdir(g_config_dir);
+        setenv("HOME", g_config_dir, 1);
+        setenv("XDG_DATA_HOME", g_config_dir, 1);
+        setenv("XDG_CONFIG_HOME", g_config_dir, 1);
+        setenv("MHGU_HOME", g_config_dir, 1);
+        char dini[1200], dsv[1200], dctl[1200], dmods[1200];
+        snprintf(dini, sizeof dini, "%s/mhgurecomp.ini", g_config_dir);
+        setenv("MHGU_CONFIG", dini, 1);
+        snprintf(dsv, sizeof dsv, "%s/Saves", g_config_dir);
+        snprintf(dctl, sizeof dctl, "%s/control.txt", g_config_dir);
+        setenv("MHGU_CONTROL", dctl, 1);
+        /* mods resolve through the cwd fallback ("mods"); pin them so a stray <game>/mods can never
+           take precedence over the player's config folder. */
+        snprintf(dmods, sizeof dmods, "%s/mods", g_config_dir);
+        setenv("MHGU_MODS_DIR", dmods, 1);
+        /* One-time migration: earlier builds kept the ini, saves, mods and cheats in the app sandbox
+           (MHGU_HOME). Direct mode moves those roots into the player's folders, so carry the existing
+           profile along instead of booting into an empty save list. Only files that are MISSING at the
+           destination are copied, so newer data in the player's folder always wins. */
+        if (g_files[0]) {
+            char sbp[1400], dstp[1400];
+            snprintf(sbp, sizeof sbp, "%s/mhgurecomp.ini", g_files);
+            if (!path_exists(dini) && path_exists(sbp)) {
+                copy_file_simple(sbp, dini);
+                LOG("direct: settings migrated from the sandbox");
+            }
+            snprintf(sbp, sizeof sbp, "%s/Saves", g_files);
+            if (!has_save_in(dsv)) { copy_tree_missing(sbp, dsv, 0); }
+            snprintf(sbp, sizeof sbp, "%s/save", g_files);       // older save/save_0 layout
+            if (!has_save_in(dsv)) { copy_tree_missing(sbp, dsv, 0); }
+            if (has_save_in(dsv)) {
+                LOG("direct: save migrated into %{public}s", dsv);
+            }
+            // mods belong to the CONFIG folder (not the game folder): bring the sandbox copy over
+            // only when the player's mods folder is missing, never overwriting what is there.
+            snprintf(sbp, sizeof sbp, "%s/mods", g_files);
+            snprintf(dstp, sizeof dstp, "%s/mods", g_config_dir);
+            copy_tree_missing(sbp, dstp, 0);
+            snprintf(sbp, sizeof sbp, "%s/cheats", g_files);
+            snprintf(dstp, sizeof dstp, "%s/cheats", g_config_dir);
+            copy_tree_missing(sbp, dstp, 0);
+        }
+        /* IMPORTANT: do NOT set MHGU_SAVE_DIR here. Its presence makes save_layout_init() return
+           before recording the slot, and fs.c then mounts "<MHGU_SAVE_DIR>/save_0" instead of the
+           slot itself — the exact "There is no data to load" we hit with the save sitting directly
+           in <config>/Saves. With MHGU_HOME only, base_dir() takes MHGU_HOME and the slot becomes
+           <config>/Saves (its contents, not a nested save_0). */
+        LOG("core_start: DIRECT mode home=%{public}s (saves follow MHGU_HOME)", g_config_dir);
+    }
+    /* POSIX probe: proves whether native open()/opendir() reach the picked folders at all. */
+    {
+        char pl[1400];
+        snprintf(pl, sizeof pl, "%s/direct_probe.log", g_files[0] ? g_files : ".");
+        FILE *pf = fopen(pl, "w");
+        if (pf) {
+            fprintf(pf, "direct=%d\n", direct ? 1 : 0);
+            fprintf(pf, "game=[%s]\nconfig=[%s]\n", g_game, g_config_dir);
+            char p[1400];
+            snprintf(p, sizeof p, "%s/exefs/main", g_game);
+            struct stat st;
+            int sr = stat(p, &st);
+            fprintf(pf, "stat exefs/main -> %d errno=%d size=%lld\n", sr, errno,
+                    sr == 0 ? (long long)st.st_size : -1LL);
+            FILE *f = fopen(p, "rb");
+            fprintf(pf, "fopen exefs/main -> %s\n", f ? "ok" : strerror(errno));
+            if (f) fclose(f);
+            DIR *dg = opendir(g_game);
+            fprintf(pf, "opendir game -> %s\n", dg ? "ok" : strerror(errno));
+            if (dg) {
+                struct dirent *de; int n = 0;
+                while ((de = readdir(dg)) != NULL && n < 10) { fprintf(pf, "  %s\n", de->d_name); n++; }
+                closedir(dg);
+            }
+            snprintf(p, sizeof p, "%s/romfs", g_game);
+            DIR *dr = opendir(p);
+            fprintf(pf, "opendir game/romfs -> %s\n", dr ? "ok" : strerror(errno));
+            if (dr) closedir(dr);
+            snprintf(p, sizeof p, "%s/mods", g_config_dir);
+            DIR *dm = opendir(p);
+            fprintf(pf, "opendir config/mods -> %s\n", dm ? "ok" : strerror(errno));
+            if (dm) {
+                struct dirent *de; int n = 0;
+                while ((de = readdir(dm)) != NULL && n < 10) { fprintf(pf, "  %s\n", de->d_name); n++; }
+                closedir(dm);
+            }
+            snprintf(p, sizeof p, "%s/Saves", g_config_dir);
+            DIR *ds = opendir(p);
+            fprintf(pf, "opendir config/Saves -> %s\n", ds ? "ok" : strerror(errno));
+            if (ds) closedir(ds);
+            /* write test: the config .ini must be creatable in place */
+            snprintf(p, sizeof p, "%s/.write_probe", g_config_dir);
+            FILE *wf = fopen(p, "wb");
+            fprintf(pf, "fopen config/.write_probe -> %s\n", wf ? "ok" : strerror(errno));
+            if (wf) { fputs("x", wf); fclose(wf); remove(p); }
+            fclose(pf);
+        }
+    }
+    /* Control channel (runtime/host_input.c): "shot <name>", "fill 1", "keyev", "type"... appended from outside
+       while the game runs. Defaulting it here keeps the diagnostics reachable without an ArkTS change. */
+    { char ctl[1200]; snprintf(ctl, sizeof(ctl), "%s/control.txt", g_files);
+      setenv("MHGU_CONTROL", ctl, 0); }  // (keep an explicit one if the launcher set it)
     { char cfg[1200]; snprintf(cfg, sizeof(cfg), "%s/mhgurecomp.ini", g_files);
       setenv("MHGU_CONFIG", cfg, 1); }
+    /* Direct mode re-applies its roots HERE, after the sandbox defaults above: otherwise MHGU_CONFIG
+       (and the control channel) silently pointed back at the app sandbox while HOME/MHGU_MODS_DIR
+       stayed on the player's folder — the mix that made the game read the sandbox ini (FSR on / 120 fps)
+       and drop the frame rate. */
+    if (direct && g_config_dir[0]) {
+        char dcfg[1200], dctl2[1200];
+        snprintf(dcfg, sizeof dcfg, "%s/mhgurecomp.ini", g_config_dir);
+        setenv("MHGU_CONFIG", dcfg, 1);
+        snprintf(dctl2, sizeof dctl2, "%s/control.txt", g_config_dir);
+        setenv("MHGU_CONTROL", dctl2, 1);
+        LOG("core_start: DIRECT config=%{public}s", dcfg);
+    }
     /* ArkTS syncConfig() mirrors the picked config folder into the sandbox before start,
        and pushes everything back on exit: native stays on the reliable sandbox filesystem. */
     { /* game lib lives next to this .so in the app's nativeLibraryDir; use dladdr on a known symbol */
@@ -314,6 +510,21 @@ extern "C" int core_start(const char *files, const char *game, const char *confi
     /* Game Controller Kit monitors disabled for diagnosis (v120):
        their early device callbacks race with the guest JIT setup and caused
        SIGILL in libmhgugame.so __do_init. Keep ohos_gamepad.cpp linked. */
+    return 0;
+}
+
+/* Can the native side open <dir>/exefs/main? ArkTS's fs goes through the file service
+   and can hold a grant that native open() does not (a reinstall drops the grant and
+   fopen returns EPERM). The UI asks this before starting so the game never dies on
+   "cannot load exefs/main". */
+extern "C" int core_probe(const char *dir) {
+    if (!dir || !*dir) return -1;
+    char p[1400];
+    snprintf(p, sizeof p, "%s/exefs/main", dir);
+    FILE *f = fopen(p, "rb");
+    if (!f) { LOG("probe: %s -> errno=%d", p, errno); return -errno; }
+    fclose(f);
+    LOG("probe: %s -> ok", p);
     return 0;
 }
 

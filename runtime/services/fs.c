@@ -205,7 +205,17 @@ static bool fs_commit(HostFs *fs) {
             LOG("[fs] commit: deleting %s: %s\n", q->path, strerror(errno));
         }
     }
-    if (fs->npending) writing(-1);
+    if (fs->npending) {
+        writing(-1);
+        /* Dirty marker for the phone launcher (OHOS port): ArkTS polls this one small file and mirrors
+           the sandbox out to the player's config folder after every save. Appending keeps the cost at
+           one open/write regardless of how many files the commit carried. */
+        FILE *m = fopen("config_dirty.txt", "a");
+        if (m) {
+            fprintf(m, "%lld %d %s\n", (long long)time(NULL), fs->npending, fs->root);
+            fclose(m);
+        }
+    }
     fs->npending = 0;
     return ok;
 }

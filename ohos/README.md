@@ -9,9 +9,13 @@ Monster Hunter Generations Ultimate（Switch 1.4.0）静态重编译版到 Harmo
 - 蓝牙/USB 手柄：GameControllerKit C API → SDL 虚拟手柄（VID/PID 为 Xbox One，游戏内显示 Xbox 按键提示）
 - 系统输入法：InputMethod C API（OH_TextEditorProxy）直连，游戏内文本输入直接弹系统键盘
 - 触屏虚拟按键：布局编辑器 + 21 套武器预设（runtime 自带，与 Android 版一致）
-- 沙箱直读：游戏文件复制进沙箱后 POSIX pread（romfs 12.9GB ≈ 6 秒）
-- 文件夹授权持久化：supportPreservePersistentPermission（重装不掉授权）
-- 存档/配置双向同步到用户选择的配置文件夹；WebDAV 云备份（坚果云）
+- **直读模式（默认）**：游戏文件与配置文件都直接读写玩家选中的文件夹，不复制进沙箱
+  - 前提是所选目录是真实路径（如 `Download/MHGU`）；应用外置数据区那种文件服务虚拟路径原生 `open()` 会 EPERM
+  - 每次启动写 `files/direct_probe.log`，用原生 `stat/fopen/opendir` 验证可读性
+  - 详见 [ohos/docs/direct-read.md](docs/direct-read.md) 与 [ohos/docs/ohos-pitfalls.md](docs/ohos-pitfalls.md)
+- romfs 目录索引缓存：首次全量 walk 之后写入 `romfs_index.cache`，后续启动约 1 秒（`MHGU_ROMFS_INDEX=0` 可关闭）
+- 启动两步引导（配置文件夹 → 游戏文件夹），之后每次打开直接进游戏
+- 存档/配置直接落在所选配置文件夹；WebDAV 云备份（坚果云）
 - 沉浸式全屏；返回键 = 关闭游戏内设置面板
 
 ## 致谢

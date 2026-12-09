@@ -228,7 +228,19 @@ static uint32_t resolve(Module *m, uint32_t symidx, bool plugin) {
     if (impl) return hle_register(name, impl);  // a host implementation wins over the guest SDK's
     uint32_t a = loader_find_symbol(name);
     if (a) return a;
-    if ((s->info >> 4) == 2) return 0;  // weak undefined
+    if ((s->info >> 4) == 2) {  // weak undefined
+        /* A weak import left at 0 is how a NULL function pointer ends up in a module's GOT: the game (or a plugin)
+           calls it later and lands on address 0. Naming it here is the only way to see which one it was. */
+        static uint32_t seen[64]; static int nseen;
+        uint32_t key = (uint32_t)(uintptr_t)s * 2654435761u;
+        bool dup = false;
+        for (int i = 0; i < nseen; i++) if (seen[i] == key) { dup = true; break; }
+        if (!dup) {
+            if (nseen < 64) seen[nseen++] = key;
+            LOG("[loader] %s: weak import %s is not provided: left at 0 (a call to it crashes)\n", m->name, name);
+        }
+        return 0;
+    }
     if (plugin) LOG("[forge] [WARN] %s: import %s is not provided (calls return 0)\n", m->name, name);
     return hle_register(name, NULL);
 }

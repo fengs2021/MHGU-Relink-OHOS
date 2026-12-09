@@ -1,5 +1,55 @@
 # 更新日志
 
+## 0.4.1-ohos.1（2026-12-09，HarmonyOS NEXT 移植）
+
+这一版是 HarmonyOS NEXT（OHOS / aarch64）原生移植的阶段性成果：直读模式、两步引导、输入修复。
+PC 与 Android 侧行为不变。
+
+### 直读模式（默认）
+
+- **游戏文件与配置文件都直接读写玩家选中的文件夹**，不再镜像复制进应用沙箱。原生运行时用 POSIX 路径直接打开
+  `<游戏文件夹>/exefs/main`、`<游戏文件夹>/romfs`、`<配置文件夹>/mhgurecomp.ini`、`<配置文件夹>/Saves`、
+  `<配置文件夹>/mods`。
+- **前提：所选目录必须是“真实路径”**（例如 `Download/MHGU`），不能是应用外置数据区
+  （`HO_DATA_EXT_MISC/...`）那种文件服务虚拟路径——后者原生 `open()` 会拿到 EPERM。
+  每次启动 `core_start` 都会写 `files/direct_probe.log`，用原生 `stat/fopen/opendir` 逐项验证。
+- **必须注意：不要设 `MHGU_SAVE_DIR`**。设了它 `save_layout_init()` 会提前返回，存档槽位退化成
+  `<目录>/save_0`，游戏就会显示 “There is no data to load”。直读只设 `MHGU_HOME`，
+  槽位由 `base_dir()` 推出 `<MHGU_HOME>/Saves`。
+- **mods 显式钉在配置文件夹**（`MHGU_MODS_DIR=<配置文件夹>/mods`），避免被 `<游戏目录>/mods` 抢走。
+- 一次性迁移：旧版本留在沙箱里的 ini / Saves / mods / cheats 会在目标缺失时补齐过来（只补缺失，不覆盖新数据）。
+
+### 启动界面
+
+- 首次启动两步引导：**第 1 步选配置文件夹 → 第 2 步选游戏文件夹 → 自动进游戏**。
+- 之后每次打开直接进游戏，不再显示启动界面；从游戏退出后是一个极简页（开始游戏 / 改配置文件夹 / 改游戏文件夹）。
+- 启动时自检两个文件夹的 picker 授权：重装应用会清掉持久授权，失效时自动退回对应步骤提示重选。
+
+### 输入修复（“按键过快会卡住”）
+
+- **多点触控的抬起事件只发给真正变化的手指**：之前 Up/Cancel 遍历的是 `event.touches`（所有还按着的手指），
+  快速连按两个键时会把第一根还按着的手指也误发“抬起”，造成掉键或卡键。现在 Down/Up/Cancel 只用
+  `event.changedTouches`。
+- **SDL 事件队列满时不再静默丢事件**：`core_touch` 推送失败会先清理 FINGER_MOTION 腾位置再推，
+  避免丢掉 FINGER_UP 后按键永久卡在按下状态。
+- **去掉了每次触摸都写一行 ui.log**（一次游戏能攒几千行，主线程文件 I/O）。
+- **去掉了直读模式下残留的自动 OUT 同步**（它每 4 秒在 UI 线程做分片复制，还一直往已失效的旧路径写而报错）。
+
+### 其他
+
+- romfs 目录索引缓存：直读时 35,000 个文件要逐个 IPC（实测约 89 秒），首次走一遍后写入索引缓存，之后启动 1 秒内完成。
+- 日志每 30 秒自动写回配置文件夹（`ui-log.txt` / mhgu-log.txt`），崩溃最多丢 30 秒。
+- 渲染方向跟随设备横竖屏；Borderless 在 HarmonyOS 上按整块屏幕铺满（不再被 Resolution 裁成 16:9）。
+- 性能预设：`[Performance] LowEnd = On`、`FPS = 60`、`BloomOn = Off`、`GrassOn = Off`、
+  `FXAA = Off`、`RenderScale = 90`、`UnclampedScene = Off`（见 `ohos/docs/`）。
+
+### 文档
+
+- `ohos/docs/direct-read.md`：直读方案的原理、两个致命细节（`MHGU_SAVE_DIR` 陷阱、mods 归属）与判据。
+- `ohos/docs/ohos-pitfalls.md`：HarmonyOS 移植踩过的坑（TaskPool 里 `statSync` 全 EPERM、
+  TaskPool worker 在虚拟路径上卡死、picker 授权被重装清空、`activatePermission` 同 URI 拆两条 policy 会 EPERM）。
+- `ohos/docs/fileprobe.md`：独立的文件访问能力探针 App（116 KB，构建 5 秒），权限类实验不必重编 158 MB 主包。
+
 ## 0.4.0（2026-12-01）
 
 - **移除六格道具栏与快捷轮盘**：这两项是 0.3.5 加入的（移植自 MHGU-Xth 0.2.2-fix100），现在整体拿掉。`[Touch] MoveHUD` 只剩 `Off` / `On`（原生 HUD / 移位后的原生 HUD），默认 `Off`；原生 5 格道具条、道具栏左右滑动与箭头、鼠标滚轮翻格照旧。

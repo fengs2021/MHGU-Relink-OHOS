@@ -160,6 +160,53 @@ int mods_installed(ModEntry *out, int max) {
     return n;
 }
 
+// Recursive delete of one mod folder (the sandbox mods/ copy: regular files and dirs; a phone's file
+// service never hands out symlinks here, and a link would just be unlinked, not followed).
+static bool rm_rf(const char *path) {
+    struct stat st;
+    if (lstat(path, &st) != 0) return true;  // already gone: fine
+    if (!S_ISDIR(st.st_mode)) return unlink(path) == 0;
+    DIR *d = opendir(path);
+    if (!d) return false;
+    struct dirent *e;
+    bool ok = true;
+    while ((e = readdir(d)) != NULL) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char child[1100];
+        snprintf(child, sizeof child, "%s/%s", path, e->d_name);
+        if (!rm_rf(child)) ok = false;
+    }
+    closedir(d);
+    return ok && rmdir(path) == 0;
+}
+
+// The Mods tab's clear action: every mod folder goes, load_order.txt is rewritten empty. One call so
+// the menu only needs a two-tap confirm around it.
+bool mods_clear_all(char *err, size_t errsz) {
+    const char *dir = mods_dir();
+    DIR *d = opendir(dir);
+    if (!d) {
+        snprintf(err, errsz, "Could not open %s", dir);
+        return false;
+    }
+    struct dirent *e;
+    bool ok = true;
+    while ((e = readdir(d)) != NULL) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (!strcmp(e->d_name, "load_order.txt")) continue;  // (rewritten empty below)
+        char child[1100];
+        snprintf(child, sizeof child, "%s/%s", dir, e->d_name);
+        if (!rm_rf(child)) {
+            ok = false;
+            snprintf(err, errsz, "Could not delete %s", e->d_name);
+        }
+    }
+    closedir(d);
+    ModEntry none[1];
+    if (!mods_save_order(none, 0, err, errsz)) ok = false;
+    return ok;
+}
+
 bool mods_save_order(const ModEntry *e, int n, char *err, size_t errsz) {
     char path[1200], tmp[1300];
     snprintf(path, sizeof path, "%s/load_order.txt", mods_dir());
