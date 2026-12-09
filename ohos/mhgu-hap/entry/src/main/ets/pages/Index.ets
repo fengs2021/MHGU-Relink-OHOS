@@ -679,6 +679,8 @@ struct Index {
       // stores the result; later starts read it instead of 35k file-service calls.
       try { this.mhgu.setEnv('MHGU_ROMFS_INDEX', '1'); } catch (eF) { /* ignore */ }
       try { this.mhgu.setEnv('MHGU_DIRECT', '1'); } catch (eG) { /* ignore */ }
+      // Switch 系统语言（set::GetLanguageCode，mod 读它决定界面语言）：固定简体中文。
+      try { this.mhgu.setEnv('MHGU_LANG', 'zh-CN'); } catch (eH) { /* ignore */ }
       const cfg: string = this.configDir || this.ctx.filesDir;
       this.ctlReset();
       const r: string = this.mhgu.start(this.filesDir, playDir, sid, sw, sh, cfg);
