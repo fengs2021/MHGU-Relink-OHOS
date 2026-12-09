@@ -34,6 +34,31 @@ static double get(axis_get_fn f, const struct GamePad_AxisEvent *e) {
     if (!f || f(e, &v) != GAME_CONTROLLER_SUCCESS || !isfinite(v)) return 0;
     return v;
 }
+
+// ---- live diagnostics for the settings "controller test" page -------------------------------
+#define GP_DIAG_MAX 48
+static char g_gp_diag[GP_DIAG_MAX][128];
+static int g_gp_diag_head, g_gp_diag_count;
+static unsigned g_gp_buttons;     // SDL button bits last set through core_gamepad(1,...)
+static short g_gp_axes[6];        // last values pushed through core_gamepad(2,...)
+static double g_gp_axis_last[6];  // last unit values (for change detection)
+
+extern "C" void gamepad_diag_push(const char *line) {
+    if (!line) return;
+    strncpy(g_gp_diag[g_gp_diag_head], line, sizeof g_gp_diag[0] - 1);
+    g_gp_diag[g_gp_diag_head][sizeof g_gp_diag[0] - 1] = 0;
+    g_gp_diag_head = (g_gp_diag_head + 1) % GP_DIAG_MAX;
+    if (g_gp_diag_count < GP_DIAG_MAX) g_gp_diag_count++;
+}
+extern "C" int gamepad_diag_count(void) { return g_gp_diag_count; }
+extern "C" const char *gamepad_diag_line(int i) {
+    if (i < 0 || i >= g_gp_diag_count) return "";
+    int start = (g_gp_diag_count == GP_DIAG_MAX) ? g_gp_diag_head : 0;
+    return g_gp_diag[(start + i) % GP_DIAG_MAX];
+}
+extern "C" unsigned gamepad_buttons_held(void) { return g_gp_buttons; }
+extern "C" int gamepad_axis_value(int axis) { return axis >= 0 && axis < 6 ? g_gp_axes[axis] : 0; }
+
 static double axabs(double v) { return v < 0 ? -v : v; }
 static double axis_unit(double v) {           // -1..1, or raw 8/16-bit scaled down (NX2Harmony)
     if (axabs(v) > 1.0001) v /= (axabs(v) <= 255.5 ? 255.0 : 32767.0);
@@ -47,6 +72,18 @@ static void on_button(const struct GamePad_ButtonEvent *e, int sdl_btn, int trig
     GamePad_Button_ActionType act = UP;
     if (!e || !p_action || p_action(e, &act) != GAME_CONTROLLER_SUCCESS) return;
     int down = (act == DOWN);
+    if (trigger_axis >= 0) {
+        g_gp_axes[trigger_axis] = down ? 32767 : 0;
+        char l[128];
+        snprintf(l, sizeof l, "Z%c button %s -> axis %d = %d",
+                 trigger_axis == 4 ? 'L' : 'R', down ? "DOWN" : "UP", trigger_axis, g_gp_axes[trigger_axis]);
+        gamepad_diag_push(l);
+    } else {
+        if (down) g_gp_buttons |= 1u << sdl_btn; else g_gp_buttons &= ~(1u << sdl_btn);
+        char l[128];
+        snprintf(l, sizeof l, "button %d %s", sdl_btn, down ? "DOWN" : "UP");
+        gamepad_diag_push(l);
+    }
     if (trigger_axis >= 0) core_gamepad(2, trigger_axis, down ? 32767 : 0);
     else                   core_gamepad(1, sdl_btn, down ? 1 : 0);
 }
@@ -68,6 +105,12 @@ static void on_axis(const struct GamePad_AxisEvent *e) {
     if (!e || !p_source || p_source(e, &src) != GAME_CONTROLLER_SUCCESS) return;
     double x = get(p_x, e), y = get(p_y, e), z = get(p_z, e), rz = get(p_rz, e);
     double brake = get(p_brake, e), gas = get(p_gas, e), hx = get(p_hat_x, e), hy = get(p_hat_y, e);
+    static unsigned axis_logged;
+    if ((unsigned)src < 8 && !(axis_logged >> (unsigned)src & 1)) {
+        axis_logged |= 1u << (unsigned)src;
+        fprintf(stderr, "[gamepad] axis src=%d x=%.2f y=%.2f z=%.2f rz=%.2f br=%.2f gas=%.2f\n",
+                (int)src, x, y, z, rz, brake, gas);
+    }
     switch (src) {
         case LEFT_THUMBSTICK:
             core_gamepad(2, 0, (int)(axis_unit(x) * 32767));
@@ -98,6 +141,16 @@ static void on_axis(const struct GamePad_AxisEvent *e) {
             core_gamepad(1, 12, hy >  0.5 ? 1 : 0);   // DOWN
             break;
         default: break;
+    }
+    static double last_rep[6];
+    double moved = 0;
+    for (int k = 0; k < 6; k++) moved = moved > axabs(g_gp_axes[k] / 32767.0 - last_rep[k]) ? moved : axabs(g_gp_axes[k] / 32767.0 - last_rep[k]);
+    if (moved > 0.2) {
+        char l[160];
+        snprintf(l, sizeof l, "axes LX=%d LY=%d RX=%d RY=%d LT=%d RT=%d",
+                 g_gp_axes[0], g_gp_axes[1], g_gp_axes[2], g_gp_axes[3], g_gp_axes[4], g_gp_axes[5]);
+        gamepad_diag_push(l);
+        for (int k = 0; k < 6; k++) last_rep[k] = g_gp_axes[k] / 32767.0;
     }
 }
 
