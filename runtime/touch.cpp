@@ -176,9 +176,9 @@ uint32_t live_combo_or_default(int profile, int index) {
     if (index < 0 || index >= TOUCH_COMBOS) return 0;
     const uint32_t v = config_live_touch_combo(profile, index);
     if (v) return v;
-    if (index == 0 && !getenv("MHGU_COMBO_LOGGED")) {
-        setenv("MHGU_COMBO_LOGGED", "1", 1);
-        fprintf(stderr, "[touch] combo fallback active: profile=%d -> slot1 mask X+A\n", profile);
+    if (index == 0 && !getenv("MHGU_COMBO_FALLBACK")) {
+        setenv("MHGU_COMBO_FALLBACK", "1", 1);
+        fprintf(stderr, "[touch] built-in combo defaults applied (profile=%d)\n", profile);
     }
     // An empty slot ALWAYS gets the Charge Blade chords. The live profile is a global atomic that
     // spends most of its life at 0 even while the universal layout is drawn, so limiting the fallback
@@ -246,10 +246,10 @@ bool in_mode(int i, bool menu, bool in_quest, int ranged = -1) {
     if (i == C_RSTICK) return g_right_stick_visible.load();
     int show = show_setting(i);
     if (show >= 0 && !config_live_touch_show(show)) return false;
-    // Combo buttons are drawn whenever the layout has a place for them. Their mask comes from
-    // live_combo_or_default (the file's combo_mask, or the built-in Charge Blade set), so gating the
-    // button on a live-profile lookup that eagerly stays at 0 only hid them from the player.
-    if (is_combo(i)) return true;
+    // Show only combos that actually have a mask. live_combo_or_default covers both the file's
+    // combo_mask and the built-in weapon defaults, so empty slots stay hidden instead of showing
+    // unusable empty buttons.
+    if (is_combo(i)) return live_combo_or_default(config_live_touch_profile(), i - C_COMBO) != 0;
     if (g_style.load() == STYLE_CLASSIC) return classic_control(i);
     if (ranged < 0) ranged = g_ranged.load();
     // Menu detection still controls cursor gestures and lock-on, never the visible buttons or their positions.
@@ -281,7 +281,7 @@ bool in_editor(int i, bool in_quest, int profile) {
     if (i == C_LOCK) return true;
     if (i == C_RSTICK || i == C_RSTICK_TOGGLE) return true;
     if (i == C_HDPAD) return config_live_touch_controls() != TOUCH_OFF && config_live_touch_show(TB_DPAD);
-    if (is_combo(i)) return true;  // always editable/movable in the layout editor
+    if (is_combo(i)) return live_combo_or_default(profile, i - C_COMBO) != 0;
     if (g_style.load() == STYLE_CLASSIC) return in_mode(i, false, in_quest, 0);
     return in_mode(i, false, in_quest, ranged_layout_profile(profile));
 }
