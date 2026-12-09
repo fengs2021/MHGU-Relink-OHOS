@@ -173,13 +173,18 @@ bool reserved_layout(int slot) { return slot >= RESERVED_LAYOUT_BASE && slot < L
    chord set (X+A / R+X / R+A) so a weapon with two-button inputs is never without them. */
 uint32_t live_combo_or_default(int profile, int index);
 uint32_t live_combo_or_default(int profile, int index) {
+    if (index < 0 || index >= TOUCH_COMBOS) return 0;
     const uint32_t v = config_live_touch_combo(profile, index);
     if (v) return v;
-    if (profile == UNIVERSAL_LAYOUT || reserved_layout(profile)) {
-        static const uint32_t cb[6] = {5, 132, 129, 0, 0, 0};  // X+A, R+X, R+A
-        return index >= 0 && index < 6 ? cb[index] : 0;
+    if (index == 0 && !getenv("MHGU_COMBO_LOGGED")) {
+        setenv("MHGU_COMBO_LOGGED", "1", 1);
+        LOG("[touch] combo fallback active: profile=%d -> slot1 mask X+A", profile);
     }
-    return 0;  // weapon layouts: config_store already applied their built-in set
+    // An empty slot ALWAYS gets the Charge Blade chords. The live profile is a global atomic that
+    // spends most of its life at 0 even while the universal layout is drawn, so limiting the fallback
+    // to UNIVERSAL_LAYOUT made the buttons vanish in exactly that state. Player rebinds still win.
+    static const uint32_t cb[6] = {5, 132, 129, 0, 0, 0};  // X+A, R+X, R+A
+    return cb[index];
 }
 bool fixed_quest_attack_style(int profile) {
     if (profile < 0 || profile >= TOUCH_WEAPON_LAYOUTS) return false;
