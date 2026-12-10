@@ -156,6 +156,8 @@ static VkImageAspectFlags aspect_of(uint32_t f) {
     if (f == 0x31) return VK_IMAGE_ASPECT_STENCIL_BIT;
     if (f == 0x35 || f == 0x36) return VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
     if (renderer_format_is_depth(f)) return VK_IMAGE_ASPECT_DEPTH_BIT;
+    // (compatibility mode: device.c; the feature off, the GPU still lists the formats)
+    if (!g_vk.astc && f >= VK_FORMAT_ASTC_4x4_UNORM_BLOCK && f <= VK_FORMAT_ASTC_12x12_SRGB_BLOCK) return false;
     return VK_IMAGE_ASPECT_COLOR_BIT;
 }
 

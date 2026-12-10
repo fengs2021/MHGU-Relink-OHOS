@@ -212,6 +212,21 @@ static void pick_device(void) {
     LOG("[vk] using %s, driver %#x\n", g_vk.props.deviceName, g_vk.props.driverVersion);
 }
 
+// [Graphics] CompatibilityMode (off by default; MHGU_COMPAT=0|1): for drivers that lose the device on what other GPUs
+// run fine (issues #502, #535, #541: Intel UHD), optional features that have a fallback of their own are left off, and
+// the stricter out-of-bounds rules are taken where the GPU has them:
+//   - native ASTC textures: decoded on the CPU (textures.c), as on GPUs without ASTC
+//   - VK_EXT_custom_border_color: the nearest standard border colour (textures.c vk_sampler)
+//   - timeline semaphores: a fence per submission (exec.c), the Vulkan 1.1 devices' way
+//   - VK_EXT_robustness2 (robustBufferAccess2, robustImageAccess2), where offered: reads past a buffer's or an image's
+//     end give zeros, writes there are dropped
+// Each part has a variable of its own that wins over the setting (1 on, 0 off), to find which one a driver needs:
+// MHGU_VK_NO_ASTC, MHGU_VK_NO_CUSTOM_BORDER, MHGU_VK_FENCES, MHGU_VK_ROBUST2. Device creation only: a restart.
+static bool vk_compat(const char *env) {
+    const char *e = getenv(env);
+    return e && *e ? atoi(e) != 0 : g_config.compat_mode != 0;
+}
+
 static void create_device(void) {
     uint32_t ne = 0;
     vkEnumerateDeviceExtensionProperties(g_vk.phys, NULL, &ne, NULL);
@@ -226,7 +241,20 @@ static void create_device(void) {
     ext[n_ext++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
     bool mirror_ext = !g_vk.api12 && has_ext(ep, ne, VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE_EXTENSION_NAME);  // (in 1.2: a feature)
     if (mirror_ext) ext[n_ext++] = VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE_EXTENSION_NAME;
-    g_vk.custom_border = has_ext(ep, ne, VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
+    bool no_astc = vk_compat("MHGU_VK_NO_ASTC"), no_border = vk_compat("MHGU_VK_NO_CUSTOM_BORDER");
+    bool fences = vk_compat("MHGU_VK_FENCES"), robust2 = false;
+#ifdef VK_EXT_robustness2
+    robust2 = vk_compat("MHGU_VK_ROBUST2") && has_ext(ep, ne, VK_EXT_ROBUSTNESS_2_EXTENSION_NAME);
+    VkPhysicalDeviceRobustness2FeaturesEXT r2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT};
+    if (robust2) {
+        VkPhysicalDeviceFeatures2 q = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &r2};
+        vkGetPhysicalDeviceFeatures2(g_vk.phys, &q);
+        r2.nullDescriptor = VK_FALSE;  // (what the backend never needs: only the two out-of-bounds rules)
+        robust2 = r2.robustBufferAccess2 || r2.robustImageAccess2;
+    }
+    if (robust2) ext[n_ext++] = VK_EXT_ROBUSTNESS_2_EXTENSION_NAME;
+#endif
+    g_vk.custom_border = has_ext(ep, ne, VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME) && !no_border;
     if (g_vk.custom_border) ext[n_ext++] = VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME;
     g_vk.divisor = has_ext(ep, ne, VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME);
     if (g_vk.divisor) ext[n_ext++] = VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME;
@@ -329,7 +357,7 @@ static void create_device(void) {
     b->samplerAnisotropy = h->samplerAnisotropy;
     g_vk.max_aniso = h->samplerAnisotropy ? fmaxf(1, g_vk.props.limits.maxSamplerAnisotropy) : 1;
     b->textureCompressionBC = g_vk.bc = h->textureCompressionBC && !(getenv("MHGU_NO_BC") && atoi(getenv("MHGU_NO_BC")));
-    b->textureCompressionASTC_LDR = h->textureCompressionASTC_LDR;
+    b->textureCompressionASTC_LDR = g_vk.astc = h->textureCompressionASTC_LDR && !no_astc;
     b->shaderInt64 = !maxwell_no_int64;
     b->depthBiasClamp = h->depthBiasClamp;
     b->depthClamp = h->depthClamp;
@@ -358,6 +386,23 @@ static void create_device(void) {
         .leastRepresentableValueForceUnormRepresentation = VK_TRUE, .pNext = f.pNext};
     if (bias_ctl) f.pNext = &bias;
 #endif
+#ifdef VK_EXT_robustness2
+    if (robust2) {
+        r2.robustBufferAccess2 = r2.robustBufferAccess2 && b->robustBufferAccess;  // (it needs robustBufferAccess on)
+        r2.pNext = f.pNext;
+        f.pNext = &r2;
+    }
+#endif
+    if (no_astc || no_border || fences || robust2 || g_config.compat_mode) {
+        bool rb2 = false, ri2 = false;
+#ifdef VK_EXT_robustness2
+        rb2 = robust2 && r2.robustBufferAccess2, ri2 = robust2 && r2.robustImageAccess2;
+#endif
+        LOG("[vk] compatibility mode: native ASTC %s, custom border colours %s, %s, robustness2 %s\n",
+            no_astc ? "off" : "as the GPU offers", no_border ? "off" : "as the GPU offers",
+            fences ? "fences for submissions" : "timeline semaphores as the GPU offers",
+            rb2 && ri2 ? "buffers and images" : rb2 ? "buffers" : ri2 ? "images" : "not used");
+    }
     float prio = 1.0f;
     VkDeviceQueueCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = g_vk.qfam,
                                   .queueCount = 1, .pQueuePriorities = &prio};
@@ -384,7 +429,7 @@ static void create_device(void) {
 #endif
     vkGetDeviceQueue(g_vk.dev, g_vk.qfam, 0, &g_vk.queue);
     LOG("[vk] features: divisor %d, custom border %d, BC %d, ASTC %d, exclusive full screen off %d\n", g_vk.divisor,
-        g_vk.custom_border, h->textureCompressionBC, h->textureCompressionASTC_LDR, no_exclusive);
+        g_vk.custom_border, h->textureCompressionBC, g_vk.astc, no_exclusive);
 
     // MSAA (settings): as many samples as asked for that colour and depth attachments both support and shaders can
     // read from depth (its resolve is a shader: exec.c vk_ms_resolve)

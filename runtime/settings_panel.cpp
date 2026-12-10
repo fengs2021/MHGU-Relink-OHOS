@@ -590,6 +590,7 @@ bool equal(const Config &a, const Config &b) {
     SAME(fix_kerning);
     SAME(fix_walk_cycle);
     SAME(bold_text);
+    SAME(compat_mode);
     SAME(hdr);
     SAME(hdr_peak);
     SAME(hdr_game);
@@ -2239,6 +2240,7 @@ void reset_section() {
         c.fix_kerning = f.fix_kerning;
         c.fix_walk_cycle = f.fix_walk_cycle;
         c.bold_text = f.bold_text;
+        c.compat_mode = f.compat_mode;
         c.hdr = f.hdr;
         c.hdr_peak = f.hdr_peak;
         c.hdr_game = f.hdr_game;
@@ -2854,6 +2856,8 @@ void quality_rows(std::vector<Row> &r) {
                    {tr("Native AA"), tr("Quality"), tr("Balanced"), tr("Performance"), tr("Ultra performance")},
                    [](int v) { s.draft.fsr_quality = v; }, ini("FSRQuality"));
         number(r, "fsr.sharpness", tr("Sharpness"), &c.fsr_sharpness, lo("Sharpness"), hi("Sharpness"), .05f, ini("Sharpness"));
+        add_bool(r, "compat", "Compatibility mode", &c.compat_mode, ini("CompatibilityMode"));
+        r.back().help = tr("Leaves optional graphics features off for drivers that crash on them. Try it if the game closes with \"device lost\" (vkQueueSubmit failed: -4), as on some Intel graphics. Can cost a little speed");
 #ifndef __ANDROID__
         add_bool(r, "fsr.motion", "Object motion", &c.fsr_objmotion, ini("ObjectMotion"));
         number(r, "fsr.reactive", tr("Reactive mask"), &c.fsr_reactive, lo("Reactive"), hi("Reactive"), .05f, ini("Reactive"));
