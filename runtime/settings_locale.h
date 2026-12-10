@@ -267,6 +267,8 @@ static inline const char *settings_text(int language, const char *english) {
         {"Set key", "Asignar tecla", "设置按键"},
         {"Add a second key", "Añadir una segunda tecla", "添加第二个按键"},
         {"Reset keybinds", "Restablecer las teclas", "重置按键绑定"},
+        {"Smooth walk cycle", "平滑行走动作"},
+        {"Evens out the lurch forward the village walk makes once every stride. Takes effect after a restart.", "修正村庄行走时每一步都会出现的向前猛冲。重启后生效。"},
         {"Press a key or mouse button for %s (Esc: cancel)", "Pulsa una tecla o un botón del ratón para %s (Esc: cancelar)", "为 %s 按下按键或鼠标按钮（Esc：取消）"},
         {"That key is the recomp's own (%s).", "Esa tecla es del recomp (%s).", "该键是 recomp 自用的（%s）。"},
         {"That key can't be used.", "Esa tecla no se puede usar.", "该键无法使用。"},
@@ -1087,3 +1089,5 @@ static inline const char *settings_text(int language, const char *english) {
         }
     return english;
 }
+        {"Smooth walk cycle", "걷기 동작 보정"},
+        {"Evens out the lurch forward the village walk makes once every stride. Takes effect after a restart.", "마을에서 걸을 때 걸음마다 앞으로 튀는 움직임을 고르게 합니다. 재시작 후 적용됩니다."},

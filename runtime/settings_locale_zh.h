@@ -732,6 +732,8 @@ static inline const char *settings_help_zh(const char *key) {
         {"SecondDisplay|Panels|Background|Wallpaper", "第二屏幕（双屏）：把 MHXX 风格的下屏面板（道具栏、地图、狩技、目标、状态、随从猫、方向键）放到第二块屏幕，触摸面板等同 MHXX 的操作。Panels 使用 MHXX 的 4×3 网格：名称@列,行。没有第二块屏幕时此项不可用。默认：关闭。"},
         {"SmoothGradients", "将每个颜色通道从 8 位提高到 16 位，减少暗天空和柔和光晕的色带；会增加 GPU 耗时，分辨率越高开销越大。默认：关闭。"},
         {"FixKerning", "修正游戏文字的字距、边距与字偶间距，例如让 Va、To 等字母组合更紧凑。关闭则保留游戏原始排版。默认：开启。"},
+        {"Smooth walk cycle", "平滑行走动作"},
+        {"Evens out the lurch forward the village walk makes once every stride. Takes effect after a restart.", "修正村庄行走时每一步都会出现的向前猛冲（读取游戏文件时在内存里改正，不改动游戏数据）。重启后生效。默认：开启。"},
         {"BoldText", "让文字像原版游戏一样略粗、略宽，部分玩家会觉得更易读。关闭后文字保持实际大小，更细且更清晰。默认：手机开启，电脑关闭。"},
         {"HDR", "为支持 HDR 的显示器或手机输出 16 位 HDR 画面，不适用于 HDR400 显示器。HDR 与平滑渐变、FSR 不能同时使用。默认：关闭。"},
         {"PeakBrightness", "显示设备能呈现的最高亮度，单位为尼特，可参考设备规格或 Windows HDR 校准结果。范围：80 到 10000。默认：1000。"},

@@ -77,6 +77,7 @@
     .fsr_quality = FSR_NATIVE,                                                                      \
     .fsr_sharpness = 0.8f,                                                                          \
     .fsr_objmotion = 1,                                                                             \
+    .fix_walk_cycle = 1,                                                                            \
     .fsr_reactive = 0.9f,                                                                           \
     .fsr_animsurf = 1,                                                                              \
     .fsr_upscaler = FSR_UP_3,                                                                       \
@@ -352,6 +353,10 @@ static const char DEFAULT_INI[] =
     "; (closer pairs such as \"Va\" and \"To\"). Off: the text as the game sets it\n"
     "; Default: On\n"
     "FixKerning = On\n"
+    "\n"
+    "; Evens out the lurch forward the village walk makes once every stride\n"
+    "; Default: On\n"
+    "FixWalkCycle = On\n"
     "\n"
     "; Draws letters slightly thicker and wider, as the original game does. Some players, including players with\n"
     "; dyslexia, find this easier to read. Off: letters at their true size, thinner and crisper\n"
@@ -1175,6 +1180,7 @@ const ConfigSetting g_settings[] = {
     {"Performance", "StatsY", SET_FLOAT, F(stats_y), 0, 0.0f, 1.0f, NULL, NULL, false, ERR_MISC},
     ON_OFF("Graphics", "SmoothGradients", smooth_gradients, false),
     ON_OFF("Graphics", "FixKerning", fix_kerning, false),
+    ON_OFF("Graphics", "FixWalkCycle", fix_walk_cycle, true),
     ON_OFF("Graphics", "BoldText", bold_text, false),
     ON_OFF("HDR", "HDR", hdr, false),
     {"HDR", "PeakBrightness", SET_FLOAT, F(hdr_peak), 0, 80.0f, 10000.0f, NULL, NULL, false, ERR_HDR},
@@ -1902,6 +1908,7 @@ void config_load(void) {
     if ((e = getenv("MHGU_AF"))) g_config.aniso = atoi(e) >= 16 ? 16 : atoi(e) >= 8 ? 8 : atoi(e) >= 4 ? 4 : atoi(e) >= 2 ? 2 : 1;
     if ((e = getenv("MHGU_RT16"))) g_config.smooth_gradients = atoi(e) != 0;
     if ((e = getenv("MHGU_FIX_KERNING"))) g_config.fix_kerning = atoi(e) != 0;
+    if ((e = getenv("MHGU_FIX_WALK")) && *e) g_config.fix_walk_cycle = atoi(e) != 0;
     if ((e = getenv("MHGU_BOLD_TEXT"))) g_config.bold_text = atoi(e) != 0;
     if ((e = getenv("MHGU_HDR"))) g_config.hdr = atoi(e) != 0;
     if ((e = getenv("MHGU_BACKGROUND_INPUT"))) g_config.background_input = atoi(e) != 0;

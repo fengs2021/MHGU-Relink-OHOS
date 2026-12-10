@@ -588,6 +588,7 @@ bool equal(const Config &a, const Config &b) {
     SAME(aniso);
     SAME(smooth_gradients);
     SAME(fix_kerning);
+    SAME(fix_walk_cycle);
     SAME(bold_text);
     SAME(hdr);
     SAME(hdr_peak);
@@ -2220,6 +2221,7 @@ void reset_section() {
         c.aniso = f.aniso;
         c.smooth_gradients = f.smooth_gradients;
         c.fix_kerning = f.fix_kerning;
+        c.fix_walk_cycle = f.fix_walk_cycle;
         c.bold_text = f.bold_text;
         c.hdr = f.hdr;
         c.hdr_peak = f.hdr_peak;
@@ -2765,6 +2767,8 @@ void effects_rows(std::vector<Row> &r) {
     add_bool(r, "smooth", "Smooth gradients", &c.smooth_gradients, ini("SmoothGradients"));
 #endif
     add_bool(r, "kerning", "Fix kerning", &c.fix_kerning, ini("FixKerning"));
+    add_bool(r, "walkcycle", "Smooth walk cycle", &c.fix_walk_cycle, ini("FixWalkCycle"));
+    r.back().help = tr("Evens out the lurch forward the village walk makes once every stride. Takes effect after a restart.");
     add_bool(r, "boldtext", "Bold text", &c.bold_text, ini("BoldText"));
 }
 void hdr_rows(std::vector<Row> &r) {
