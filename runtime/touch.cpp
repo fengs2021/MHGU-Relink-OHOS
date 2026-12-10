@@ -2075,7 +2075,7 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
             // the right one for the art's first frames by host_input (touch_art_dir_window), where the pad's own
             // axes are already in — so the evade follows the movement input, touch stick and controller alike.
             if (p.art && (p.buttons & ((1ull << 21) | (1ull << 22) | (1ull << 23))))
-                s.art_dir_until = (p.from > now ? p.from : now) + 40 * MS;
+                s.art_dir_until = (p.from > now ? p.from : now) + 400 * MS;  // (the art reads its direction when it starts, updates after the trigger)
             (void)lx, (void)ly;  // (the art no longer adds axes: the player's own stick is the evade direction)
         }
     if (s.ammo_pulse.until > now && now >= s.ammo_pulse.from)

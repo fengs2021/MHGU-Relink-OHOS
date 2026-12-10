@@ -215,11 +215,35 @@ static void chord_rxa(Cpu *c, uint32_t pl) {
 }
 // SprintSheathes and the Sheathe action: the sheathe keys a Y press gives, without Y (in Valor the stance, played out
 // as after a Y tap). Dropped where a button press would be: input wiped, quest state 5, weapon away, bar open.
+static uint32_t g_art_req_prev;  // (the ART_REQ bits of the last update, for the rising-edge probe below)
+static int g_art_dir_frames;     // frames left of an art-direction probe run
 static void pl_input(Cpu *c) {
     uint32_t pl = c->r[0];
     fnhook_call_next(c, FN_PL_INPUT);
     if (!g_on) g_sheathe_frame = 0, g_sheathe_wait = false, g_sheathe_asked = 0, g_rxa_frame = 0;  // (no translator)
     if (pl != g_player || g_pl_frame != g_frame) return;
+    // Absolute Evade goes nowhere for some players: log what the game is handed when an art is asked for and for the
+    // 24 updates after (its start, where the direction is read). Rare: only when a Hunter Art's request bit rises.
+    {
+        uint32_t req = sane(pl) ? LD32(pl + 0x143cu) & 7u : 0;  // PL_ART_REQ bits 0..2
+        if ((req & 7) && !(g_art_req_prev & 7)) {
+            uint64_t bb;
+            int32_t st[4];
+            input_get(&bb, st);
+            LOG("[art] request %x: game sticks lx %d ly %d rx %d ry %d, act %04x:%u\n", req, st[0], st[1], st[2], st[3],
+                LD16(pl + PL_ACT_ST), LD16(pl + PL_ACT_NO));
+            g_art_dir_frames = 24;
+        }
+        g_art_req_prev = req;
+        if (g_art_dir_frames > 0) {
+            uint64_t bb;
+            int32_t st[4];
+            input_get(&bb, st);
+            LOG("[art]   f%llu act %04x:%u sticks lx %d ly %d rx %d ry %d\n", (unsigned long long)g_frame,
+                LD16(pl + PL_ACT_ST), LD16(pl + PL_ACT_NO), st[0], st[1], st[2], st[3]);
+            g_art_dir_frames--;
+        }
+    }
     if (g_rxa_frame) chord_rxa(c, pl);
     if (!g_sheathe_frame && !g_sheathe_wait && !g_sheathe_asked) return;
     bool blocked = g_wiped == pl || g_bar, drawn = LD8(pl + PL_DRAWN) != 0;
