@@ -2070,11 +2070,13 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
         if (p.until > now && now >= p.from) {
             touch_b |= p.buttons, *buttons |= p.buttons;
             if (p.art && (p.buttons & ((1ull << 21) | (1ull << 22) | (1ull << 23)))) {
-                // Native art selection needs axes; its control-type routing keeps these out of camera input.
+                // Absolute Evade: feed the direction into the LEFT stick (the movement axis), so a
+                // swipe on the art panel fires the evade toward that direction. The game's Control Type
+                // routing reads the stick the player moved; the right stick stays the camera.
                 int ax = (p.buttons & (1ull << 22)) ? 32767 : 0;
                 int ay = (p.buttons & (1ull << 21)) ? 32767 : (p.buttons & (1ull << 23)) ? -32767 : 0;
-                *rx += ax, *ry += ay;
-                s.art_rx += ax, s.art_ry += ay;
+                *lx += ax, *ly += ay;
+                s.art_rx += ax, s.art_ry += ay;  // (kept as diagnostic: art pulse axes)
             }
         }
     if (s.ammo_pulse.until > now && now >= s.ammo_pulse.from)
