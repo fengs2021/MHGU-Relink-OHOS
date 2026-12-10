@@ -263,3 +263,75 @@ cat ../build/mhgu/sync-0220/commit-profile.tsv            # 逐提交冲突画�
 ```
 
 中间产物：`build/mhgu/sync-0220/`（`file-overlap2.tsv`、`commit-profile.tsv`、`bodies.txt`、`table.md`）。
+
+## 10. 执行记录（批次 1，2026-12-10）
+
+分支 sync/recomp-0.22（基于 ohos-port），已合 23 个上游提交 + 3 个本地修正提交。
+合并方式：git format-patch → 行尾归一（LF）→ 剔除本仓库没有的路径 → GNU patch -p1 -F3（三方 fuzz），每个提交保留原作者与提交说明，冲突逐个手工收敛。
+
+### 已合（顺序即依赖顺序）
+
+| 提交 | 说明 |
+|---|---|
+| 735e9f8 | gitignore 旁路构建目录（/build-*/ /obj-*/） |
+| bdf0231 | 游戏代码 -O2（GENARCH 保留本仓库的 x86-64-v3，不采 SSE4.2） |
+| b109b1b 2a411a9 | 攻击窗口起点/终点对齐 30fps：hle/atkstep.c，保留本仓库的 MHGU_ATKTRACE 互斥 |
+| e2258fa | 阿克托尔尾扫转向按 step 缩放（gen.py PATCHES 0x103e0d0） |
+| 9dd7909 207a7d5 | 水龙出水弧线、千刃龙母子投掷（hle/emjump.c） |
+| 2737d52 | dummy 调试特性（hold/aim/scale） |
+| 602aaf1 | 解释器栈帧异常日志（interp.c） |
+| 1373663 | 弩炮俯仰按 30fps 缩放 + 鼠标瞄准（新 hle/ballista.c，gen.py PATCHES 0x4a1894） |
+| 7d681a1 + 2011885 | 村内走路抖动 FixWalkCycle：配置/UI 取自 7d681a1，实现取 2011885（新 hle/walkcycle.c，内存内改，无 datafix 缓存层） |
+| 55db2e9 | FSR：迟到 3D 留在场景（斩龙翼膜） |
+| 119c95f | 4K HUD 纵向接缝 |
+| 4447799 | FSR FP16 开关（MHGU_FSR_FP16=0） |
+| 4d2afd1 | RADV 深度 pass 程序切换加屏障 |
+| 1b3f414 | NVN 命令缓冲额外余量 + 峰值日志（cmd_ptr / g_cmd_ovf） |
+| c797afe b7bdb71 | 金手指改同一字的告警与去重 |
+| 170b42e | 菜单几何表更新（整文件取上游） |
+| f8d96a1 9feec74 | DE 村任务加载修复、部分 mod 启动崩溃修复（dispatch/interp/villagehub） |
+| 990f176 45caebe | 返回地址/栈指针检查日志（dispatch/cpu.h，RET_FROM） |
+
+### 明确不取的部分
+
+- docs/STATUS.md、FAQ.md、上游 README*.md：本仓库不带上游状态页（补丁里这些路径的 hunk 全部剔除）。
+- android/android.mk：本仓库 Android 走 native/build_native.sh，该文件已不存在（按 modify/delete 处理为删除）。
+- runtime/datafix.c/.h 与 services/fs.c 的 datafix 层：被 2011885 的内存内方案取代。
+- 韩语语言段：本仓库只有 en/es/zh，不引入 ko。
+
+### 冲突与修正（全部有据）
+
+| 文件 | 冲突 | 处理 |
+|---|---|---|
+| .gitignore | 上游去掉 build-linux/android 显式行 | 两侧并集，保留本仓库的 OHOS 段 |
+| Makefile | GENFLAGS -O1 → -O2 与 GENARCH 相邻 | 只取 -O2，GENARCH 保持 x86-64-v3 |
+| runtime/hle/atkstep.c | 头部说明块 + 本仓库的 ATKTRACE 互斥行 | 说明块整段取上游，末尾两行保留本仓库语义 |
+| runtime/hle/menuptr_table.h | 表体差异 | 整文件取上游（上游本次替换了旧行，属权威数据） |
+| runtime/settings_panel.cpp | fuzz 把新行插到 FSR quality 参数表中间 | 手工移回 Graphics 段 FixKerning 之后 |
+| runtime/settings_locale.h | 韩语条目被 fuzz 插到文件末尾 | 删除（不引入韩语） |
+| runtime/services/fs.c | datafix 层在本仓库本就不存在 | 跳过该 hunk |
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| make gen（main） | 313 chunk / 35 s 通过，PATCHES 断言全过 |
+| 生成代码语法 | main_041.c、main_250.c（ballista/emturn patch 所在）clang -fsyntax-only 通过 |
+| 改动源文件 | 20 个 .c/.cpp -fsyntax-only 通过（settings_panel.cpp 仅需 -DMHGU_VERSION） |
+| 单元测试 | make test-cheats 通过（含新的重叠告警） |
+| OHOS 交叉编译 | runtime 121/121、cpp 8/8、game 390/390，0 失败 |
+| 链接 | libmhgucore.so 59.9 MB、libmhgugame.so 128.6 MB，0 undefined |
+| HAP | build/mhgu/ohos-port/MHGU-Recomp-OHOS-unsigned.hap，md5 b39bb7d7ec288b6a6872a4163a836ad9 |
+| 签名+装机 | hap-build/MHGU-OM-0.22sync1-signed.hap，md5 ffae3ae5c4e69153bc526725f2bfede5，hdc install 成功 |
+| 运行时证据 | 设备 log 出现 [walkcycle] the village walk's root motion evened out (lco_3 motion 2, keys 103-109)；[stack] 0 条；已 present 4200 帧无崩溃 |
+
+### 需要在游戏里人工确认
+
+- 60/120 fps 下 Critical Juncture 反击、气刃大回旋收尾、阿克托尔尾扫、水龙出水、千刃龙投掷是否与 30 fps 一致（只保证代码与上游一致）。
+- 斩龙翼膜在 FSR 3.1 下的成像；FSR 4 走 fsr4.c，本次 HUD 检测改动对两条路都生效，但需眼验。
+- 弩炮瞄准（触屏/手柄双路径）。
+- 村内走路观感（挂钩已确认触发）。
+
+### 批次 1 之后的下一步（未做）
+
+批次 2（平台层）：plat_written_pages（抄 platform/android.c 的 mprotect 引擎）、plat_lock_file、plat_list_dir、hle/limiter.c、SDL_ohosaudio 缓冲对齐。
