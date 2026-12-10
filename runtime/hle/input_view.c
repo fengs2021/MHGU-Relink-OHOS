@@ -243,7 +243,7 @@ static void pl_input(Cpu *c) {
             input_get(&bb, st);
             LOG("[art] request %x: game sticks lx %d ly %d rx %d ry %d, act %04x:%u\n", req, st[0], st[1], st[2], st[3],
                 LD16(pl + PL_ACT_ST), LD16(pl + PL_ACT_NO));
-            g_art_dir_frames = 90;
+            g_art_dir_frames = 150;
             // A Hunter Art whose direction comes from the left stick waits for a fresh direction PRESS; a player who
             // was already walking into the direction only has it held (no new edge), and the art flashes in place.
             // Ask host_input for a one-frame stick blackout: 0 next frame, restored the one after - the game's own
@@ -258,8 +258,8 @@ static void pl_input(Cpu *c) {
             uint64_t bb;
             int32_t st[4];
             input_get(&bb, st);
-            LOG("[art]   f%llu act %04x:%u sticks lx %d ly %d rx %d ry %d\n", (unsigned long long)g_frame,
-                LD16(pl + PL_ACT_ST), LD16(pl + PL_ACT_NO), st[0], st[1], st[2], st[3]);
+            LOG("[art]   f%llu act %04x:%u engdir %05x sticks lx %d ly %d rx %d ry %d\n", (unsigned long long)g_frame,
+                LD16(pl + PL_ACT_ST), LD16(pl + PL_ACT_NO), LD32(pl + 0x13f4u) & 0xff0000u, st[0], st[1], st[2], st[3]);
             g_art_dir_frames--;
         }
     }

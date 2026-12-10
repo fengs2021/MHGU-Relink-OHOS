@@ -1542,9 +1542,21 @@ void host_input_update(void) {
         // dropouts, and a one-frame dip read as "released" made ZL / ZR intermittently dead mid-hold. Engage past
         // 6000, release below 3000, and a dip shorter than 6 frames keeps the button. Every edge logs its raw value
         // ("sometimes ZL/ZR do nothing" then says exactly what the axis delivered).
-        static int lt_held, rt_held, lt_grace, rt_grace;
+        static int lt_held, rt_held, lt_grace, rt_grace, lt_peak, rt_peak;
         {
             int lt = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER), rt = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+            // A press that peaks below the engage threshold never logs (and never reaches the game): record its peak
+            // on the way down, so "the trigger did nothing" says exactly what the axis delivered.
+            if (lt > 1500 && lt > lt_peak) lt_peak = lt;
+            if (lt <= 1500 && lt_peak) {
+                if (lt_peak <= 6000) LOG("[input] trigger LT attempt peaked %d (below 6000 engage) - ignored\n", lt_peak);
+                lt_peak = 0;
+            }
+            if (rt > 1500 && rt > rt_peak) rt_peak = rt;
+            if (rt <= 1500 && rt_peak) {
+                if (rt_peak <= 6000) LOG("[input] trigger RT attempt peaked %d (below 6000 engage) - ignored\n", rt_peak);
+                rt_peak = 0;
+            }
             if (lt > 6000) {
                 if (!lt_held) LOG("[input] trigger LT engage (raw %d)\n", lt);
                 lt_held = 1, lt_grace = 6;
@@ -1561,6 +1573,12 @@ void host_input_update(void) {
             } else if (rt_held) rt_grace = 6;
             if (lt_held) b |= B(BTN_ZL);
             if (rt_held) b |= B(BTN_ZR);
+            static bool lb_was, rb_was;
+            bool lb = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER),
+                 rb = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+            if (lb != lb_was) LOG("[input] LB %s\n", lb ? "down" : "up");
+            if (rb != rb_was) LOG("[input] RB %s\n", rb ? "down" : "up");
+            lb_was = lb, rb_was = rb;
         }
         // sticks: SDL's y is down; the dead zones of the settings
         int ax[4] = {SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX), -SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY),
@@ -1693,9 +1711,12 @@ void host_input_update(void) {
     // the left stick out for this one frame, so the axes rise again on the next and the game's own stick-to-direction
     // press fires while the art pose is waiting (input_view.c asks for this; Absolute Evade's direction).
     static unsigned art_edge_seen;
-    if (input_view_art_edge(&art_edge_seen)) {
-        LOG("[art] stick blackout frame (lx %d ly %d held -> fresh press next frame)\n", lx, ly);
+    static int art_blackout_frames;
+    if (input_view_art_edge(&art_edge_seen)) art_blackout_frames = 3;  // (host frames; a game update is 1-2 of them)
+    if (art_blackout_frames > 0) {
+        LOG("[art] blackout frame %d left (lx %d ly %d -> zeroed)\n", art_blackout_frames, lx, ly);
         lx = 0, ly = 0;
+        art_blackout_frames--;
     }
     input_set(b, clamp_axis(lx), clamp_axis(ly), clamp_axis(rx), clamp_axis(ry));
 }
