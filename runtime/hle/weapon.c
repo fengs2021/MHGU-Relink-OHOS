@@ -85,6 +85,9 @@ uint64_t weapon_art_buttons(int slot) {
     if (!sane(opt)) return 0;
     unsigned type = LD8(opt + 0x446cu);
     bool shoulders = LD8(opt + 0x446eu) != 0, directions = LD8(opt + 0x446fu) != 0;
+    { static bool ct_logged; if (!ct_logged) { ct_logged = true;
+        LOG("[weapon] Hunter Art ControlType=%u shoulders=%u directions=%u\n", type, shoulders, directions);
+    } }
     const uint64_t dpad[] = {1ull << BTN_UP, 1ull << BTN_RIGHT, 1ull << BTN_DOWN};
     const uint64_t stick[] = {1ull << 21, 1ull << 22, 1ull << 23};  // Npad right-stick Up / Right / Down
     const uint64_t face[] = {1ull << BTN_X, 1ull << BTN_A, 1ull << BTN_B};

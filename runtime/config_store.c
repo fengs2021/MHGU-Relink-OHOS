@@ -19,6 +19,10 @@
 
 static Config saved, startup;
 static SDL_AtomicInt live_touch_floating;
+static SDL_AtomicInt live_simple_touch_enabled[SIMPLE_TOUCH_MODES];
+static SDL_AtomicInt live_simple_touch_delay[SIMPLE_TOUCH_MODES] = {{30}, {30}, {30}, {30}};
+static SDL_AtomicInt live_simple_touch_distance[SIMPLE_TOUCH_MODES] = {{2}, {2}, {2}, {2}};
+static SDL_AtomicInt live_touch_combo_simultaneous = {1};
 static SDL_AtomicInt grass_switch = {1};
 static bool have_saved, runtime_ready, runtime_fsr;
 static SDL_AtomicInt volume = {100}, confirm_exit = {1}, language = {0}, mute_in_background, window_focused = {1}, show_fps, menu_chord = {1}, title_back_exit = {1}, show_battery;
@@ -127,6 +131,16 @@ static void publish_live(const Config *c, bool all) {
     if (all || c->touch_hud != saved.touch_hud) SDL_SetAtomicInt(&live_touch_hud, c->touch_hud);
     if (all || c->touch_auto_r != saved.touch_auto_r) SDL_SetAtomicInt(&live_touch_auto_r, c->touch_auto_r);
     if (all || c->touch_floating != saved.touch_floating) SDL_SetAtomicInt(&live_touch_floating, c->touch_floating);
+    for (int i = 0; i < SIMPLE_TOUCH_MODES; i++) {
+        if (all || c->simple_touch_enabled[i] != saved.simple_touch_enabled[i])
+            SDL_SetAtomicInt(&live_simple_touch_enabled[i], c->simple_touch_enabled[i]);
+        if (all || c->simple_touch_delay[i] != saved.simple_touch_delay[i])
+            SDL_SetAtomicInt(&live_simple_touch_delay[i], c->simple_touch_delay[i]);
+        if (all || c->simple_touch_distance[i] != saved.simple_touch_distance[i])
+            SDL_SetAtomicInt(&live_simple_touch_distance[i], c->simple_touch_distance[i]);
+    }
+    if (all || c->touch_combo_simultaneous != saved.touch_combo_simultaneous)
+        SDL_SetAtomicInt(&live_touch_combo_simultaneous, c->touch_combo_simultaneous);
     for (int i = 0; i < TB_COUNT; i++) SDL_SetAtomicInt(&live_touch_show[i], c->touch_show[i]);
     for (int profile = 0; profile < TOUCH_LAYOUT_PROFILES; profile++)
         for (int i = 0; i < TOUCH_COMBOS; i++) {
@@ -326,6 +340,16 @@ void config_set_touch_profile(int profile) {
 int config_live_touch_hud(void) { return SDL_GetAtomicInt(&live_touch_hud); }
 int config_live_touch_auto_r(void) { return SDL_GetAtomicInt(&live_touch_auto_r); }
 int config_live_touch_floating(void) { return SDL_GetAtomicInt(&live_touch_floating); }
+int config_live_simple_touch_enabled(int mode) {
+    return mode >= 0 && mode < SIMPLE_TOUCH_MODES ? SDL_GetAtomicInt(&live_simple_touch_enabled[mode]) : 0;
+}
+int config_live_simple_touch_delay(int mode) {
+    return mode >= 0 && mode < SIMPLE_TOUCH_MODES ? SDL_GetAtomicInt(&live_simple_touch_delay[mode]) : 30;
+}
+int config_live_simple_touch_distance(int mode) {
+    return mode >= 0 && mode < SIMPLE_TOUCH_MODES ? SDL_GetAtomicInt(&live_simple_touch_distance[mode]) : 2;
+}
+int config_live_touch_combo_simultaneous(void) { return SDL_GetAtomicInt(&live_touch_combo_simultaneous); }
 int config_live_lock_on(void) { return SDL_GetAtomicInt(&live_lock_on); }
 int config_live_persistent_lock_on(void) { return SDL_GetAtomicInt(&live_persistent_lock_on); }
 int config_live_touch_show(int button) { return SDL_GetAtomicInt(&live_touch_show[button]); }
@@ -334,9 +358,39 @@ void config_toggle_touch_dpad(void) {
     do { before = SDL_GetAtomicInt(&live_touch_show[TB_DPAD]); }
     while (!SDL_CompareAndSwapAtomicInt(&live_touch_show[TB_DPAD], before, !before));
 }
+/* Built-in combo defaults, per weapon. The combo buttons used to ship empty and hidden, which made
+   weapons with two-button inputs (Charge Blade's Charged Slash / Element Discharge = X+A) unplayable on
+   a phone without a trip through the settings. A slot with an entry shows its button automatically; the
+   player can still re-bind any slot in Settings -> Touch -> Combined buttons (re-binding wins over the
+   default; a slot whose default exists can be re-bound but not emptied back to "hidden"). */
+struct ComboDefault { int weapon; uint32_t mask[TOUCH_COMBOS]; };
+static const struct ComboDefault COMBO_DEFAULTS[] = {
+    // ChargeBlade: X+A 蓄力斩/属性解放斩, R+X 变形斩(斧), R+A 突进变形斩
+    {13, {5, 132, 129, 0, 0, 0}},
+    // SwitchAxe: X+A 属性解放突刺
+    {8, {5, 0, 0, 0, 0, 0}},
+    // Gunlance: X+A 全弹发射
+    {9, {5, 0, 0, 0, 0, 0}},
+    // SwordShield: X+A 旋回斩
+    {1, {5, 0, 0, 0, 0, 0}},
+};
+// The weapon each touch profile plays (touch.cpp's PROFILE_WEAPON; duplicated here to keep the
+// config layer free of the touch renderer).
+static const int PROFILE_WEAPONS[15] = {0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+
+static uint32_t builtin_combo_default(int profile, int index) {
+    if (profile < 0 || profile >= 15 || index < 0 || index >= TOUCH_COMBOS) return 0;
+    const int weapon = PROFILE_WEAPONS[profile];
+    for (size_t k = 0; k < sizeof COMBO_DEFAULTS / sizeof COMBO_DEFAULTS[0]; k++)
+        if (COMBO_DEFAULTS[k].weapon == weapon) return COMBO_DEFAULTS[k].mask[index];
+    return 0;
+}
+
 uint32_t config_live_touch_combo(int profile, int index) {
     if (profile < 0 || profile >= TOUCH_LAYOUT_PROFILES || index < 0 || index >= TOUCH_COMBOS) return 0;
-    return (uint32_t)SDL_GetAtomicInt(&live_touch_combo[profile][index]);
+    const uint32_t configured = (uint32_t)SDL_GetAtomicInt(&live_touch_combo[profile][index]);
+    if (configured) return configured;
+    return builtin_combo_default(profile, index);   // an empty slot falls back to the built-in default
 }
 int config_live_touch_combo_pad(int profile, int index) {
     if (profile < 0 || profile >= TOUCH_LAYOUT_PROFILES || index < 0 || index >= TOUCH_COMBOS) return PADB_NONE;

@@ -989,6 +989,9 @@ struct Finger {
     uint64_t btn;          // ranged buttons at landing; F_GAME_MENU: the menu's identity at landing
     uint64_t extra;        // slide-chord: buttons of other controls the thumb swiped across, held with the first
     bool chord;            // a slide-chord engaged: this finger holds a chord until it lifts
+    uint64_t combo_mask;   // Xth 0.2.5: the combo this finger holds (simultaneous / ordered prefix)
+    bool combo_simul;      // true: whole combo at once; false: advance one button every 30 ms
+    uint64_t combo_t0;     // landing time for the ordered-combo step clock
 };
 struct Pulse {
     uint64_t buttons, from, until;  // (held from .. until: a sequence starts some later)
@@ -1210,11 +1213,26 @@ uint64_t control_buttons_mask(int ctl, int part) {
          : DEFS[ctl].buttons;
 }
 
+// Xth 0.2.5 ordered combo: a held combo button presses its tokens one at a time (every 30 ms)
+// when ComboSimultaneous is off; simultaneous mode holds the whole mask from the first frame.
+static uint64_t combo_prefix(uint64_t mask, int n) {
+    uint64_t out = 0;
+    for (int b = 0; b < 16 && n > 0; b++)
+        if (mask >> b & 1) { out |= 1ull << b; n--; }
+    return out;
+}
+static uint64_t combo_held(const Finger &f, uint64_t now) {
+    if (!is_combo(f.ctl) || !f.combo_mask) return 0;
+    if (f.combo_simul) return f.combo_mask;                 // all buttons at once
+    unsigned step = now >= f.combo_t0 ? (unsigned)((now - f.combo_t0) / (30 * 1000000ull)) : 0;
+    return combo_prefix(f.combo_mask, (int)step + 1);      // one more token every 30 ms
+}
+
 uint64_t finger_buttons(const Finger &f) {
     return (f.ctl == C_ATTACK || f.ctl == C_CORNER ? PILL_BUTTONS[f.part]
          : f.ctl == C_MPILL ? (f.part ? B(BTN_B) : B(BTN_A))
          : is_dpad(f.ctl) ? dpad_buttons(f.part)
-         : is_combo(f.ctl) ? (uint64_t)live_combo_or_default(config_live_touch_profile(), f.ctl - C_COMBO)
+         : is_combo(f.ctl) ? (f.combo_mask ? f.combo_mask : (uint64_t)live_combo_or_default(config_live_touch_profile(), f.ctl - C_COMBO))
          : f.ctl == C_LIGHT && f.part ? PILL_BUTTONS[2]
          : f.btn ? f.btn
                  : DEFS[f.ctl].buttons) | f.extra;
@@ -1228,6 +1246,9 @@ enum { COMBO_SLIDE_MS = 350 };
 bool slide_chord(State &s, Finger &f, float x, float y, uint64_t now) {
     if (f.kind != F_BUTTON || f.done || is_dpad(f.ctl) || item_gesture(f) || f.btn ||
         s.edit || s.menu || overlay_menu_open() || f.camera_drag_blocked) return f.chord;
+    // Xth 0.2.5 scoped_r_control: a ranged weapon's held R is the aiming/scoped button, never a
+    // slide-chord source — swiping off it must not fire an accidental combo.
+    if (finger_buttons(f) == B(BTN_R) && weapon_ranged(weapon_hunter())) return f.chord;
     if (!f.chord && now - f.t0 > COMBO_SLIDE_MS) return false;  // too slow: keep the camera behaviour
     int part = 0;
     int c = hit(s.layout, x, y, s.w, s.h, &part, 1.22f, false, false, s.in_quest, false, control_profile(s));
@@ -1320,6 +1341,11 @@ bool move_bow_drag(State &s, Finger &f, float x, float y, uint64_t now) {
 }
 
 void recompute_held(State &s) {
+    // Xth 0.2.5 ordered combo: advance one token every 30 ms for non-simultaneous combo fingers.
+    for (Finger &f : s.f)
+        if (!f.done && f.kind == F_BUTTON && is_combo(f.ctl) && f.combo_mask && !f.combo_simul)
+            f.combo_mask = combo_prefix(live_combo_or_default(control_profile(s), f.ctl - C_COMBO),
+                                        1 + (int)((SDL_GetTicksNS() - f.combo_t0) / (30 * 1000000ull)));
     s.held = 0;
     for (Finger &f : s.f)
         if (!f.done) {
@@ -1696,6 +1722,13 @@ extern "C" bool touch_event(const SDL_Event *e) {
             return true; // A live Art panel owns invisible button padding; visible controls keep priority.
         } else if (c >= 0) {
             f->kind = F_BUTTON, f->ctl = c, f->part = part;
+            // Xth 0.2.5: a combo button either holds the whole chord (ComboSimultaneous) or
+            // reveals its tokens one at a time every 30 ms (ordered combo).
+            if (is_combo(c)) {
+                f->combo_mask = live_combo_or_default(control_profile(s), c - C_COMBO);
+                f->combo_simul = config_live_touch_combo_simultaneous() != 0;
+                f->combo_t0 = now;
+            } else f->combo_mask = 0;
             if (c == C_DPAD_TOGGLE) {
                 config_toggle_touch_dpad();
                 if (!config_live_touch_show(TB_DPAD)) release_dpad(s);

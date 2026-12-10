@@ -138,6 +138,10 @@
     /* [Touch] */                                                                                   \
     .touch_controls = TOUCH_AUTO,                                                                   \
     .touch_hud = HUD_OFF,                                                                           \
+    .simple_touch_enabled = {0, 0, 0, 0},                                                            \
+    .simple_touch_delay = {30, 30, 30, 30},                                                          \
+    .simple_touch_distance = {2, 2, 2, 2},                                                           \
+    .touch_combo_simultaneous = 1,                                                                   \
     .touch_auto_r = 0,                                                                              \
     .touch_floating = 0,                                                                            \
     .touch_camera = 1.0f,                                                                           \
@@ -1228,6 +1232,19 @@ const ConfigSetting g_settings[] = {
     ON_OFF("Controls", "PersistentLockOn", persistent_lock_on, false),
     {"Touch", "Controls", SET_CHOICE, F(touch_controls), 0, 0, 0, "Auto,On,Off", NULL, false, ERR_MISC},
     {"Touch", "MoveHUD", SET_CHOICE, F(touch_hud), 0, 0, 0, "Off,On", NULL, false, ERR_MISC},
+    ON_OFF("Touch", "SimpleHeavy", simple_touch_enabled[0], false),
+    ON_OFF("Touch", "SimpleLight", simple_touch_enabled[1], false),
+    ON_OFF("Touch", "SimpleBow", simple_touch_enabled[2], false),
+    ON_OFF("Touch", "SimpleProwlerRanged", simple_touch_enabled[3], false),
+    ON_OFF("Touch", "ComboSimultaneous", touch_combo_simultaneous, false),
+    {"Touch", "SimpleHeavyDelay", SET_INT, F(simple_touch_delay[0]), 0, 0, 500, NULL, NULL, false, ERR_MISC},
+    {"Touch", "SimpleLightDelay", SET_INT, F(simple_touch_delay[1]), 0, 0, 500, NULL, NULL, false, ERR_MISC},
+    {"Touch", "SimpleBowDelay", SET_INT, F(simple_touch_delay[2]), 0, 0, 500, NULL, NULL, false, ERR_MISC},
+    {"Touch", "SimpleProwlerRangedDelay", SET_INT, F(simple_touch_delay[3]), 0, 0, 500, NULL, NULL, false, ERR_MISC},
+    {"Touch", "SimpleHeavyDistance", SET_INT, F(simple_touch_distance[0]), 0, 0, 100, NULL, NULL, false, ERR_MISC},
+    {"Touch", "SimpleLightDistance", SET_INT, F(simple_touch_distance[1]), 0, 0, 100, NULL, NULL, false, ERR_MISC},
+    {"Touch", "SimpleBowDistance", SET_INT, F(simple_touch_distance[2]), 0, 0, 100, NULL, NULL, false, ERR_MISC},
+    {"Touch", "SimpleProwlerRangedDistance", SET_INT, F(simple_touch_distance[3]), 0, 0, 100, NULL, NULL, false, ERR_MISC},
     ON_OFF("Touch", "AutoR", touch_auto_r, false),
     ON_OFF("Touch", "FloatingStick", touch_floating, false),
     ON_OFF("Touch", "ShowAttacks", touch_show[TB_ATTACKS], false),

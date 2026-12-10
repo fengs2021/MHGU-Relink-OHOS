@@ -46,6 +46,7 @@ enum { TB_ATTACKS, TB_DODGE, TB_GUARD, TB_SHEATHE, TB_PLUS, TB_MINUS, TB_DPAD, T
        TB_RANGED, TB_FIRE, TB_SECOND, TB_AIM, TB_RSPECIAL, TB_AMMO, TB_ITEM_ARROWS, TB_MENU_ZL, TB_MENU_ZR, TB_COUNT };
 #define TOUCH_SHOW_DEFAULT {1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0}
 #define TOUCH_COMBOS 6
+#define SIMPLE_TOUCH_MODES 4  // [Touch] SimpleHeavy/Light/Bow/ProwlerRanged; Xth 0.2.5 adaptive ranged layouts
 #define TOUCH_COMBO_NAME_MAX 64
 #define TOUCH_WEAPON_LAYOUTS 15
 #define TOUCH_LEGACY_LAYOUTS 4
@@ -172,6 +173,10 @@ typedef struct {
     int fill_screen;          // [Display] FillScreen: movies and menu backdrops cover a wider screen (nvn/vulkan/exec.c)
     int touch_controls;       // [Touch] Controls: TOUCH_*, the controls on the screen (runtime/touch.cpp)
     int touch_hud;            // [Touch] MoveHUD: HUD_*: native HUD moved for touch, or the six-slot bar (nvn/vulkan/exec.c)
+    int simple_touch_enabled[SIMPLE_TOUCH_MODES];   // [Touch] SimpleHeavy/Light/Bow/ProwlerRanged:简易触控开关
+    int simple_touch_delay[SIMPLE_TOUCH_MODES];     // [Touch] Simple*Delay: 手势触发延迟，默认 30
+    int simple_touch_distance[SIMPLE_TOUCH_MODES];  // [Touch] Simple*Distance: 滑动距离阈值，默认 2
+    int touch_combo_simultaneous;                   // [Touch] ComboSimultaneous: 1 同时按下，0 有序组合
     int touch_auto_r;         // [Touch] AutoR: full movement-stick travel requests running only; default Off
     int touch_floating;       // [Touch] FloatingStick: start the left stick at the finger's landing point
     float touch_camera;       // [Touch] CameraSpeed: the camera's turn for a drag (1: about 90 degrees a screen height)
@@ -396,6 +401,10 @@ int config_live_discord_hunter(void);  // [Discord] ShowHunter
 int config_live_touch_controls(void);  // [Touch] (runtime/touch.cpp)
 int config_live_touch_hud(void);
 int config_live_touch_auto_r(void);
+int config_live_simple_touch_enabled(int mode);    // mode 0..3；越界 0
+int config_live_simple_touch_delay(int mode);      // 越界 30
+int config_live_simple_touch_distance(int mode);   // 越界 2
+int config_live_touch_combo_simultaneous(void);    // [Touch] ComboSimultaneous
 int config_live_touch_floating(void);
 int config_live_lock_on(void);
 int config_live_persistent_lock_on(void);

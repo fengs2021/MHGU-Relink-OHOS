@@ -2966,6 +2966,8 @@ void touch_rows(std::vector<Row> &r) {
     r.back().help = tr("Native leaves the game's HUD in place. Moved shifts it away from your thumbs: the status to the left edge, the item bar to the bottom middle, the Hunter Arts and the target camera to the top right.");
     add_bool(r, "touch.floating", "Floating left stick", &c.touch_floating, ini("FloatingStick"));
     r.back().help = tr("On: the left stick appears where your finger lands. Off: it stays at the saved position. The stick moves the hunter, never the camera. Automatic running uses its separate switch.");
+    add_bool(r, "touch.combo_simul", tr("Simultaneous combo buttons"), &c.touch_combo_simultaneous, ini("ComboSimultaneous"));
+    r.back().help = tr("On: a combined button presses all its buttons at once. Off: it presses them one after another, every 30 ms (Xth 0.2.5 ordered combo).");
     add_bool(r, "touch.auto_r", "Full stick automatically runs", &c.touch_auto_r, ini("AutoR"));
     r.back().help = tr("On: with the weapon sheathed, slide the fixed or floating movement stick past its rim to hold the game's native R and run, when the game allows running. The hold starts at 1.60x the radius and stays until 1.45x; with the weapon drawn it does not trigger, so R never becomes a guard or attack. Manual R, combos and a controller's R work as before. Default: Off.");
     action(r, "touch.buttons", tr("Buttons on the screen"), []() { push(View::TouchButtons, "tb.0"); });
