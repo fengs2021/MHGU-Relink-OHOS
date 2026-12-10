@@ -369,3 +369,46 @@ cat ../build/mhgu/sync-0220/commit-profile.tsv            # 逐提交冲突画�
 ### 下一步
 
 批次 3：12 个设置类提交一次改（死区、选设备、收刀/组合键、相机键、兼容模式开关、日志时间戳），一次重编 `config.c` + `config_store.c` + `settings_panel.cpp` + 两种语言表。
+
+## 12. 批次 2/3 收尾与写时跟踪停用（2026-12-11）
+
+### 现在这版实际生效的改动
+
+| 项 | 状态 |
+|---|---|
+| 绝对回避方向随左摇杆 | 生效（2a7eac0 + ControlType 方向输入时把最终左摇杆镜像进右摇杆 40 ms） |
+| 帧限速器 hle/limiter.c | 生效，实测 600 frames / 5.0 s，睡 5.73 ms，自旋 0.192 ms |
+| 音频 480 帧周期 | 生效，480 frames/period；queue target 1200 samples（原 1024 帧 / 4096 样本） |
+| 批次 3 设置项 | 生效：摇杆死区、Sheathe 动作、R+X+A 组合键、兼容模式、Menus 绑定联动 |
+| 页写跟踪（mprotect） | 默认关闭（见下），MHGU_WRITE_WATCH_ON=1 可开 |
+
+### 写时跟踪为什么关掉
+
+探针（wt-probe.log）在标题 → 开场影片（movie06.mp4）这一段的记录：
+
+```
+[hb] … 5904 wt queries, 716 armed, 39 faults …
+[wt] fault handled at 10463ac200 (block 71915)
+… 16 KB 一块，块 71915 起连成一片（guest +1.18 GB）…
+（日志到此为止：没有 NESTED fault、没有 UNRESOLVED、没有 [fault]/[exit] 报告）
+```
+
+排除法：不是死在我们的信号处理器里（嵌套故障探针没触发），不是缺页兜不住（UNRESOLVED 没出现），也不是渲染器报错退出（没有 [fault]）。进程是被外部直接收掉的——只剩三类可能：写故障风暴把线程拖死被系统判死、mprotect 分裂导致的 VMA 抖动、或影片路径与 guest 内存的竞态。
+
+这条路径只在影片/大块 guest 写入时踩到，先默认关掉、保留实现，等单独一轮调查（见下）。
+
+### 两次打包事故（都已堵住）
+
+| 事故 | 现象 | 根因 | 防护 |
+|---|---|---|---|
+| 缺对象 | probe=-1、gamepad=-1、core_start 不跑 | 编译失败会删掉 .o，脚本没补回，runtime_actions.o 整块丢失 | 链接前按源文件补齐所有对象 |
+| 宏飞出作用域 | 同上，hilog：symbol not found … s=PUT | if (p->sprint_sheathe) PUT(...) 被 fuzz 插进 act_save()，而 PUT 是 act_format() 的局部宏；stub 用 RTLD_NOW 打开 core，一个符号缺失整个 .so 拒绝加载 | 链接后把 undefined 符号与基线逐条比对，多一条就构建失败 |
+
+两条都写进 /root/build/mhgu-ohos/rebuild-safe.sh：缺对象自动补编 + undefined beyond good core 必须为 0。
+
+### 下一轮写时跟踪调查（不需要用户跑）
+
+1. wt_spin / wt_open / wt_unprotect 改成有界等待：超过约 500 ms 就把块强制置 DIRTY 并记一行（信号安全写），把卡死从静默变成证据。
+2. 影片路径加探针：hle/movie.c 的帧拷贝前后各一行（plat_probe_line），确认死在拷贝中还是拷贝后。
+3. 看门狗线程：主线程 3 s 没有心跳就记一行（区分卡死被杀和瞬间消失）。
+4. 若确认是故障风暴：把 wt_arm 的布防粒度从 16 KB 提到 64 KB（与 chunk 对齐，少 4 倍故障与 VMA 分裂），或对影片这类大块写入区域做白名单直接不布防。
