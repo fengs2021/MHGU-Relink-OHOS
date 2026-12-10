@@ -797,6 +797,8 @@ static inline const char *settings_text(int language, const char *english) {
         {"NOT FOR HDR400 DISPLAYS", "NO PARA PANTALLAS HDR400", "不适用于 HDR400 显示器"},
         {"Fix kerning", "Ajustar interletraje", "修正字距"},
         {"Compatibility mode", "Modo de compatibilidad", "兼容模式"},
+        {"No page write tracking", "Sin seguimiento de escritura de páginas", "关闭页写跟踪"},
+        {"HarmonyOS: the renderer hashes texture and buffer contents instead of trusting a dirty-page list, which costs CPU every frame but is the safe default. Off: page write tracking on, faster in game, but the port died silently in a movie with it on (see the log's write tracking line)", "HarmonyOS: el renderizador calcula el hash de texturas y búferes en vez de fiarse de una lista de páginas sucias; cuesta CPU cada fotograma pero es lo seguro. No: seguimiento de escritura activado, más rápido en partida, pero con él el port se cerraba en silencio durante una película (ver la línea de write tracking en el log)", "鸿蒙：渲染器改为对纹理/缓冲内容做哈希，而不信任脏页表；每帧多花一点 CPU，但这是安全默认。关：启用页写跟踪，游戏内更快，但开着它时端口在播片时会静默退出（详见日志里的 write tracking 行）。"},
         {"Leaves optional graphics features off for drivers that crash on them. Try it if the game closes with \"device lost\" (vkQueueSubmit failed: -4), as on some Intel graphics. Can cost a little speed", "Desactiva funciones gráficas opcionales en controladores que fallan con ellas. Pruébalo si el juego se cierra con \"device lost\" (vkQueueSubmit failed: -4), como en algunos gráficos Intel. Puede costar algo de velocidad.", "关闭部分显卡驱动会出错的可选图形功能。如果游戏因“device lost”（vkQueueSubmit failed: -4）退出（部分 Intel 显卡会这样），可以试试开启。可能略微降低速度。"},
         {"Bold text", "Texto en negrita", "粗体文字"},
         {"HDR", "HDR", "HDR"},

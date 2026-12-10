@@ -154,6 +154,10 @@ typedef struct {
                               // (default on on Android, off elsewhere)
     int compat_mode;          // [Graphics] CompatibilityMode: optional GPU features left off for drivers that crash on
                               // them (nvn/vulkan/device.c vk_compat; restart)
+    int no_write_watch;       // [Graphics] NoWriteWatch: no page write tracking: the renderer hashes texture and buffer
+                              // contents instead of trusting a dirty-page list (platform/ohos.c; restart). On on
+                              // HarmonyOS: with the tracking on, a movie's frames fault every 16 KB and the process
+                              // died there silently twice (docs/upstream-sync-0.22.0.zh.md section 12)
     int hdr;                  // [HDR] HDR: HDR10 / scRGB output on an HDR display (nvn/vulkan/hdr.c), 0 SDR
     float hdr_peak;           // [HDR] PeakBrightness: the display's peak, nits
     float hdr_game;           // [HDR] GameBrightness: the 3D picture's white (SDR 100%), nits

@@ -89,6 +89,7 @@
     .fix_kerning = 1,                                                                               \
     .bold_text = BOLD_TEXT_DEFAULT,                                                                 \
     .compat_mode = 0,                                                                               \
+    .no_write_watch = 1,                                                                            \
     /* [HDR] */                                                                                 \
     .hdr = 0,                                                                                   \
     .hdr_peak = 1000.0f,                                                                        \
@@ -369,6 +370,11 @@ static const char DEFAULT_INI[] =
     "; \"device lost\" (vkQueueSubmit failed: -4), as on some Intel graphics. Can cost a little speed\n"
     "; Default: Off\n"
     "CompatibilityMode = Off\n"
+    "\n"
+    "; HarmonyOS: no page write tracking. The renderer then hashes texture and buffer contents instead of trusting\n"
+    "; a dirty-page list. With the tracking on, a movie's frame writes fault every 16 KB and the port died there.\n"
+    "; Default: On\n"
+    "NoWriteWatch = On\n"
     "\n"
     "[HDR]\n"
     "; 16-bit HDR output for HDR capable monitors/phones (NOT FOR HDR400 DISPLAYS). Smooth gradients and FSR do not work with HDR\n"
@@ -1201,6 +1207,7 @@ const ConfigSetting g_settings[] = {
     ON_OFF("Graphics", "FixWalkCycle", fix_walk_cycle, true),
     ON_OFF("Graphics", "BoldText", bold_text, false),
     ON_OFF("Graphics", "CompatibilityMode", compat_mode, true),
+    ON_OFF("Graphics", "NoWriteWatch", no_write_watch, true),
     ON_OFF("HDR", "HDR", hdr, false),
     {"HDR", "PeakBrightness", SET_FLOAT, F(hdr_peak), 0, 80.0f, 10000.0f, NULL, NULL, false, ERR_HDR},
     {"HDR", "GameBrightness", SET_FLOAT, F(hdr_game), 0, 48.0f, 500.0f, NULL, NULL, false, ERR_HDR},

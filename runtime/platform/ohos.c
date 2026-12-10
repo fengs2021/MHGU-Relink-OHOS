@@ -33,6 +33,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "../config.h"
 #include "../exitcode.h"
 #include "../platform.h"
 #include <hilog/log.h>
@@ -498,9 +499,11 @@ int plat_written_pages(uint64_t addr, uint64_t size, uint64_t *pages, int max, u
     // On by default (as on Android): the renderer trusts a dirty-page list instead of hashing texture and buffer
     // contents every frame. MHGU_NO_WRITE_WATCH (any value) turns it off, as on Windows; the movie stand-down below
     // keeps the frames a movie decoder writes out of the tracking hands either way.
-    static int on = -1;
-    if (on < 0) on = getenv("MHGU_NO_WRITE_WATCH") == NULL;
-    if (!on) return -1;  // (the renderer hashes texture / buffer contents instead)
+    // [Graphics] NoWriteWatch says whether the renderer may trust a dirty-page list; the env vars override it for tests.
+    // Read live (an int in g_config): a setting change takes effect at the next start anyway, and the renderer latches
+    // its own state on the first query.
+    if (getenv("MHGU_WRITE_WATCH_ON")) {
+    } else if (getenv("MHGU_NO_WRITE_WATCH") || g_config.no_write_watch) return -1;
     static pthread_once_t once = PTHREAD_ONCE_INIT;
     pthread_once(&once, wt_init);
     if (atomic_load(&g_wt) <= 0 || addr < g_lo || addr > g_hi || size > g_hi - addr || max <= 0) return -1;

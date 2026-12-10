@@ -591,6 +591,7 @@ bool equal(const Config &a, const Config &b) {
     SAME(fix_walk_cycle);
     SAME(bold_text);
     SAME(compat_mode);
+    SAME(no_write_watch);
     SAME(hdr);
     SAME(hdr_peak);
     SAME(hdr_game);
@@ -2241,6 +2242,7 @@ void reset_section() {
         c.fix_walk_cycle = f.fix_walk_cycle;
         c.bold_text = f.bold_text;
         c.compat_mode = f.compat_mode;
+        c.no_write_watch = f.no_write_watch;
         c.hdr = f.hdr;
         c.hdr_peak = f.hdr_peak;
         c.hdr_game = f.hdr_game;
@@ -2858,6 +2860,8 @@ void quality_rows(std::vector<Row> &r) {
         number(r, "fsr.sharpness", tr("Sharpness"), &c.fsr_sharpness, lo("Sharpness"), hi("Sharpness"), .05f, ini("Sharpness"));
         add_bool(r, "compat", "Compatibility mode", &c.compat_mode, ini("CompatibilityMode"));
         r.back().help = tr("Leaves optional graphics features off for drivers that crash on them. Try it if the game closes with \"device lost\" (vkQueueSubmit failed: -4), as on some Intel graphics. Can cost a little speed");
+        add_bool(r, "noww", "No page write tracking", &c.no_write_watch, ini("NoWriteWatch"));
+        r.back().help = tr("HarmonyOS: the renderer hashes texture and buffer contents instead of trusting a dirty-page list, which costs CPU every frame but is the safe default. Off: page write tracking on, faster in game, but the port died silently in a movie with it on (see the log's write tracking line)");
 #ifndef __ANDROID__
         add_bool(r, "fsr.motion", "Object motion", &c.fsr_objmotion, ini("ObjectMotion"));
         number(r, "fsr.reactive", tr("Reactive mask"), &c.fsr_reactive, lo("Reactive"), hi("Reactive"), .05f, ini("Reactive"));
