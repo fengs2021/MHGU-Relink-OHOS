@@ -112,6 +112,7 @@ static void boot(const char *root) {
     inflate_init();  // (zlib's inflate_fast as host code, for loading: runtime/hle/inflate.c)
     walkcycle_init();  // ([Graphics] FixWalkCycle: the village walk's root motion evened out: runtime/hle/walkcycle.c)
     fastload_init();  // (shorter transitions when not in a network session: runtime/hle/fastload.c)
+    limiter_init();  // (the frame limiter sleeps instead of turning on the clock, MHGU_SLEEP_LIMITER: runtime/hle/limiter.c)
     movelog_init();  // (debug, MHGU_LOG_MOVES: runtime/hle/movelog.c)
     quickhunt_init();  // (debug, MHGU_QUICKHUNT: runtime/hle/quickhunt.c)
     { void texslots_init(void); texslots_init(); }  // (texture / sampler descriptor slots under one lock: runtime/hle/texslots.c)

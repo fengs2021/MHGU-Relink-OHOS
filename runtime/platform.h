@@ -26,13 +26,13 @@ bool plat_reserve_guest(uint64_t base, uint64_t size);
 // Make sure host [p, p+size) inside the window is backed before the OS itself writes there (file reads), and writable
 // (Android: its page write tracking leaves pages the renderer watches read-only).
 void plat_commit(uint64_t host_addr, uint64_t size);
-// pread into memory that may be guest memory. Android: the kernel can't write a page the write tracking keeps read-only
-// (EFAULT, or a short read, where a store would just fault and go on): this one gets it written, and reads on past a
-// short read (short only at the end of the file). Elsewhere: pread.
-#ifdef __ANDROID__
-ssize_t plat_pread(int fd, void *buf, size_t n, off_t off);
-#else
+// pread into memory that may be guest memory. Android and HarmonyOS: the kernel can't write a page the write tracking
+// keeps read-only (EFAULT, or a short read, where a store would just fault and go on): this one gets it written, and
+// reads on past a short read (short only at the end of the file). Linux (no tracking) and Windows: pread.
+#ifdef _WIN32
 #define plat_pread pread
+#else
+ssize_t plat_pread(int fd, void *buf, size_t n, off_t off);
 #endif
 enum { PLAT_PROT_NONE = 0, PLAT_PROT_READ = 1, PLAT_PROT_RW = 3 };
 int plat_protect(uint64_t host_addr, uint64_t size, int prot);

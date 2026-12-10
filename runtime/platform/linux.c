@@ -142,6 +142,9 @@ int plat_written_pages(uint64_t addr, uint64_t size, uint64_t *pages, int max, u
     return -1;  // no write watching here: the renderer compares contents
 }
 
+// pread into guest memory: nothing keeps it read-only here (no write tracking), so one plain call.
+ssize_t plat_pread(int fd, void *buf, size_t n, off_t off) { return pread(fd, buf, n, off); }
+
 bool plat_committed(uint64_t addr, uint64_t *end) {
     if (!g_lo || addr < g_lo || addr >= g_hi) { *end = addr + PLAT_PAGE; return false; }
     uint64_t idx = (addr - g_lo) / COMMIT_CHUNK;
