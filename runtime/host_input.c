@@ -1454,8 +1454,8 @@ void host_input_update(void) {
     lx += kx * k, ly += ky * k;
     float tdx = 0, tdy = 0;  // (the touch controls: buttons, the stick, and a drag that turns the camera as the mouse)
     uint64_t touch_b = touch_input(real_pad_connected(), typing, &b, &lx, &ly, &rx, &ry, &tdx, &tdy);  // (a real controller open hides them)
-    // Hunter Art pulses now go into the LEFT stick (Absolute Evade direction) inside touch_input,
-    // so they are genuine gameplay input and must not be subtracted from the camera axes.
+    // (A Hunter Art tap adds no axes of its own any more: its direction is the player's left stick, mirrored into the
+    // right stick below where the pad's axes are in, runtime/touch.cpp touch_art_dir_window.)
     // Touch look always uses camera angles, never the control-type-dependent right-stick fallback.
     if (tdx != 0 || tdy != 0) mousecam_add(tdx, tdy);
     bool mouse_moved = mouse_dx != 0 || mouse_dy != 0 || tdx != 0 || tdy != 0;  // manual look pauses lock-on
@@ -1566,7 +1566,14 @@ void host_input_update(void) {
     if (rstick && !rstick_was) touch_lock_toggle();
     rstick_was = rstick;
     if (rstick) b &= ~B(BTN_RSTICK);
-    int64_t look_x = rx, look_y = ry;
+    // A Hunter Art pressed from the touch panel by a direction input ("ControlType directions": the R stick's Up /
+    // Right / Down bits) reads its direction from that input; Absolute Evade must follow the hunter's movement. The
+    // left stick — the pad's, the touch stick's and the keys', all folded in by now — is mirrored into the right one
+    // for the art's first frames (40 ms: the game reads it at the art's start). The mirrored counts are kept out of the
+    // lock-on's own right-stick test, as the art press is not the player turning the camera.
+    int art_rx = 0, art_ry = 0;
+    if (touch_art_dir_window()) art_rx = clamp_axis(lx), art_ry = clamp_axis(ly), rx = art_rx, ry = art_ry;
+    int64_t look_x = rx - art_rx, look_y = ry - art_ry;
     b |= touch_lock_buttons(b, mouse_moved || look_x * look_x + look_y * look_y > 12000LL * 12000);  // (round: as the game's)
 
     // A controller can reach host settings without needing a keyboard.

@@ -1011,7 +1011,8 @@ struct State {
     uint64_t held;           // buttons held by fingers
     uint64_t last_ns;        // the last touch
     uint64_t cam_ns;         // the last camera drag
-    int art_rx, art_ry;      // axes the Hunter Art pulses added this call (not manual camera input)
+    uint64_t art_dir_until;  // a Hunter Art press whose trigger was a direction input: until when host_input mirrors the
+                             // left stick into the right one, so the art (Absolute Evade) goes where the hunter moves
     uint64_t tap_ns;         // the last short tap on the camera's part (a second one soon after centres it)
     uint64_t step_ns;        // when a drag may move a menu's cursor again
     float tap_x, tap_y;
@@ -1053,7 +1054,7 @@ bool art_touch_enabled(const State &s, const Zones &z) {
 void cancel_art_input(State &s) {
     for (Finger &f : s.f) if (f.kind == F_ARTS) f.kind = F_MENU, f.part = 0;
     for (Pulse &p : s.pulse) if (p.art) p = {};
-    s.art_flash = 0;
+    s.art_flash = 0, s.art_dir_until = 0;
 }
 bool art_touch_begin(State &s, Finger &f, const Zones &z, float x, float y) {
     if (!art_touch_enabled(s, z) || !zone_rect(z, TZ_ARTS, s.w, s.h).in(x, y)) return false;
@@ -1922,7 +1923,6 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
     State &s = g_s;
     ensure_loaded(s);
     s.typing = typing;
-    s.art_rx = s.art_ry = 0;
     uint64_t now = SDL_GetTicksNS();
     bool menu = overlay_menu_open();
     if (menu || typing || s.edit) menuptr_mix_cancel();
@@ -2069,15 +2069,14 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
     for (Pulse &p : s.pulse)
         if (p.until > now && now >= p.from) {
             touch_b |= p.buttons, *buttons |= p.buttons;
-            if (p.art && (p.buttons & ((1ull << 21) | (1ull << 22) | (1ull << 23)))) {
-                // Absolute Evade: feed the direction into the LEFT stick (the movement axis), so a
-                // swipe on the art panel fires the evade toward that direction. The game's Control Type
-                // routing reads the stick the player moved; the right stick stays the camera.
-                int ax = (p.buttons & (1ull << 22)) ? 32767 : 0;
-                int ay = (p.buttons & (1ull << 21)) ? 32767 : (p.buttons & (1ull << 23)) ? -32767 : 0;
-                *lx += ax, *ly += ay;
-                s.art_rx += ax, s.art_ry += ay;  // (kept as diagnostic: art pulse axes)
-            }
+            // A Hunter Art pressed by a direction input (ControlType "directions": the R stick's Up / Right / Down
+            // bits, runtime/hle/weapon.c) carries that direction in the game's own reading. Absolute Evade must go
+            // where the hunter moves instead: the injection of a fixed axis is gone. The left stick is mirrored into
+            // the right one for the art's first frames by host_input (touch_art_dir_window), where the pad's own
+            // axes are already in — so the evade follows the movement input, touch stick and controller alike.
+            if (p.art && (p.buttons & ((1ull << 21) | (1ull << 22) | (1ull << 23))))
+                s.art_dir_until = (p.from > now ? p.from : now) + 40 * MS;
+            (void)lx, (void)ly;  // (the art no longer adds axes: the player's own stick is the evade direction)
         }
     if (s.ammo_pulse.until > now && now >= s.ammo_pulse.from)
         touch_b |= s.ammo_pulse.buttons, *buttons |= s.ammo_pulse.buttons;
@@ -2157,10 +2156,9 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
 }
 
 extern "C" bool touch_visible(void) { return g_visible; }
-extern "C" void touch_art_axes(int *rx, int *ry) {
+extern "C" bool touch_art_dir_window(void) {
     std::lock_guard<std::mutex> l(g_lock);
-    if (rx) *rx = g_s.art_rx;
-    if (ry) *ry = g_s.art_ry;
+    return SDL_GetTicksNS() < g_s.art_dir_until;
 }
 extern "C" bool touch_drawn(void) {
     MenuGeom pause;
@@ -2314,7 +2312,7 @@ static void reset_touch_input(State &s) {
     for (Finger &f : s.f) f.kind = F_NONE;
     for (Pulse &p : s.pulse) p.until = 0;
     s.stick_on = false, s.run = false, s.held = 0, s.cam_dx = s.cam_dy = 0, s.pinch = false;
-    s.art_rx = s.art_ry = 0;
+    s.art_dir_until = 0;
     s.ammo_hold = s.ammo_ready = s.bar_since = 0;
     s.ammo_pulse = {};
     s.ammo_arrow_source = s.item_arrow_source = false;
