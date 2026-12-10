@@ -43,6 +43,7 @@
 #include "../voice.h"
 #include "discord.h"  // (presence_hunter_name)
 #include "net.h"
+#include "livejoin.h"
 #include "mhgu_link.h"  /* the Rust online module (crates/mhgu-link-ffi) */
 // Each caller thread owns one snapshot of the saved crossplay settings.
 static __thread Config xp_config;
@@ -701,6 +702,17 @@ static void room_ldn_received(uint8_t type, const uint8_t lip[4], const uint8_t 
         if (L.room && L.state == ST_AP_CREATED) {
             uint16_t lcv = rd16((const uint8_t *)data + NODE_LCV);
             for (int k = 1; k < MAX_NODES; k++) again |= L.room_client[k] && !memcmp(L.room_cip[k], lip, 4);
+            // Xth livejoin: a returning peer with the same slot but a different identity (MAC here)
+            // is a reconnect (old_guid != new_guid), not a brand-new join.
+            if (again && len >= NODE_SIZE) {
+                uint32_t ng = rd32(data + NODE_MAC) ^ (uint32_t)rd16(data + NODE_MAC + 4);
+                for (int k = 1; k < MAX_NODES; k++)
+                    if (L.room_client[k] && !memcmp(L.room_cip[k], lip, 4)) {
+                        uint32_t og = rd32(node_at(L.info, k) + NODE_MAC) ^ (uint32_t)rd16(node_at(L.info, k) + NODE_MAC + 4);
+                        livejoin_peer_changed(k, og, ng, lip);
+                        break;
+                    }
+            }
             refused = !again && (L.info[NI_NODE_COUNT] >= L.info[NI_NODE_MAX] || L.info[NI_ACCEPT_POLICY] == 1 ||
                                  (lcv && lcv != L.lcv));
         }
@@ -746,8 +758,10 @@ static void room_ldn_received(uint8_t type, const uint8_t lip[4], const uint8_t 
         if (len >= NETINFO_SIZE && info_sane((uint8_t *)data)) {
             pthread_mutex_lock(&L.mu);
             if (L.room && (L.state == ST_STATION || L.state == ST_STATION_CONNECTED) && room_from_host_locked(lip)) {
+                bool was_connected = L.state == ST_STATION_CONNECTED;
                 memcpy(L.info, data, NETINFO_SIZE);
                 L.state = ST_STATION_CONNECTED, L.reason = DR_NONE;
+                if (!was_connected) livejoin_on_resume();  // transport recovered after a drop
             }
             pthread_mutex_unlock(&L.mu);
             signal_change();
@@ -2219,6 +2233,8 @@ static void link_aux(const uint8_t *data, uint32_t len) {
     partsync_aux_received(data, len);
     friends_aux_received(data, len);
     voice_aux_received(data, len);  // (runtime/voice.c: its own magic number)
+    // quest live-join packets are tracked by the state module; entity placement is not attempted
+    // until the game-version-specific actor offsets are verified on this port.
 }
 
 static void *link_poll_thread(void *arg) {
@@ -2226,6 +2242,7 @@ static void *link_poll_thread(void *arg) {
     int last_nodes = -1;
     while (link_poll_run) {
         mhgu_ldn_poll();
+        livejoin_tick();   // quest-layer live-join state / reconnect tracking (Xth 0.2.5)
         // A player joined or left: the host's game learns it from the state-change event, as ldn.c's
         // own host thread told it (signal_change), and refreshes its NetworkInfo.
         int n = 0, max = 0;
