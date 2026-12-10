@@ -474,6 +474,7 @@ size_t act_format(const ActProfile *p, char *buf, size_t size) {
     if (p->pointer) PUT("Pointer=1\n");
     if (p->split) PUT("SplitDashWeaponR=1\n");
     if (p->sheathed_attack) PUT("SheathedAttackA=1\n");
+    if (p->sprint_sheathe) PUT("SprintSheathes=1\n");
     if (p->shared_frames) PUT("SharedInteractFrames=%d\n", p->shared_frames);
     if (p->log) PUT("Log=1\n");
     if (p->scheme) PUT("Scheme=%s\n", p->scheme == ACT_SCHEME_PAD ? "Controller" : "Keyboard");
@@ -511,7 +512,6 @@ bool act_save(const char *path, const ActProfile *p) {
         const char *nl = strchr(s, '\n');
         size_t len = nl ? (size_t)(nl - s) + 1 : strlen(s);
         const char *t = s;
-    if (p->sprint_sheathe) PUT("SprintSheathes=1\n");
         while (*t == ' ' || *t == '\t') t++;
         if (*t == '[') skip = actions_section(t + 1);
         if (!skip) memcpy(out + n, s, len), n += len;

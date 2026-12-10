@@ -498,6 +498,13 @@ void plat_commit(uint64_t addr, uint64_t size) {
 
 // Reports what GetWriteWatch would, in 4 KB pages, and arms what it reports (see "page write tracking" above).
 int plat_written_pages(uint64_t addr, uint64_t size, uint64_t *pages, int max, uint64_t *page) {
+    // OFF by default on HarmonyOS: with the tracking on, the opening movie (movie06.mp4) dies mid-frame — the decoder's
+    // copy into guest memory takes a burst of write faults (16 KB apart at ~1.18 GB) and the process is gone with no
+    // fault report and no nested fault, which points at the kernel / the fault storm rather than at the renderer.
+    // [Graphics] NoWriteWatch or MHGU_WRITE_WATCH_ON=1 turns it back on for the investigation (platform/ohos.c).
+    static int on = -1;
+    if (on < 0) on = getenv("MHGU_WRITE_WATCH_ON") != NULL;
+    if (!on) return -1;  // (the renderer hashes texture / buffer contents instead: the pre-write-tracking behaviour)
     static pthread_once_t once = PTHREAD_ONCE_INIT;
     pthread_once(&once, wt_init);
     if (atomic_load(&g_wt) <= 0 || addr < g_lo || addr > g_hi || size > g_hi - addr || max <= 0) return -1;
@@ -641,6 +648,21 @@ int plat_protect(uint64_t addr, uint64_t size, int prot) {
     return mprotect((void *)(uintptr_t)addr, size, p) == 0 ? 0 : -1;
 }
 
+// ---- probe build: a heartbeat in the debug file every 2 s (the log survives a death that leaves no fault report:
+// its last line tells when the process stopped and what the write tracking was doing up to then)
+static void *wt_watchdog(void *arg) {
+    (void)arg;
+    for (;;) {
+        struct timespec ts = {2, 0};
+        nanosleep(&ts, NULL);
+        wt_probe("[hb] %llu ms: %llu wt queries, %llu armed, %llu faults, %llu host writes, %llu EFAULT, dead %d\n",
+                 (unsigned long long)(plat_now_ns() / 1000000ull), (unsigned long long)atomic_load(&wt_n_query),
+                 (unsigned long long)atomic_load(&wt_n_armed), (unsigned long long)atomic_load(&wt_n_fault),
+                 (unsigned long long)atomic_load(&wt_n_host), (unsigned long long)atomic_load(&wt_n_efault),
+                 (int)atomic_load(&g_wt_dead));
+    }
+    return NULL;
+}
 // ---- time
 uint64_t plat_now_ns(void) {
     struct timespec ts;
@@ -664,6 +686,10 @@ void plat_sleep_until_ns(uint64_t t) {
 
 // ---- process
 void plat_init(void) {
+    if (WT_PROBE) {  // (the heartbeat thread, probe build only)
+        pthread_t th;
+        if (pthread_create(&th, NULL, wt_watchdog, NULL) == 0) pthread_detach(th);
+    }
     // send() on a dropped Local Play connection gives EPIPE here instead of killing the process: Windows reports
     // WSAEPIPE to the caller, which is what nn::socket expects.
     signal(SIGPIPE, SIG_IGN);
@@ -854,9 +880,16 @@ static const char *sig_name(int sig) {
     }
 }
 
+static __thread int in_fault;  // probe build: set while this thread is inside the handler
 static void fault_handler(int sig, siginfo_t *si, void *uc) {
     ucontext_t *ctx = (ucontext_t *)uc;
     uint64_t fa = si && si->si_addr ? (uint64_t)(uintptr_t)si->si_addr : 0;
+    if (in_fault) {  // a fault inside the handler itself: this is what kills the process silently
+        wt_probe("[wt] NESTED fault: sig %d addr %llx pc %llx (the handler faulted; a report cannot be made)\n",
+                 sig, (unsigned long long)fa, (unsigned long long)ctx_pc(ctx));
+        _exit(EXIT_CRASH_RECOMP);
+    }
+    in_fault = 1;
     int saved_errno = errno;  // (the interrupted code may be between a call and its errno check)
     // A write to a block the renderer watches. Before lazy_commit: that one resumes any fault in a backed
     // chunk, and a read-only page would fault again forever.
@@ -865,17 +898,21 @@ static void fault_handler(int sig, siginfo_t *si, void *uc) {
             wt_probe("[wt] fault handled at %llx (block %llu)\n", (unsigned long long)fa,
                     (unsigned long long)((fa - g_lo) / WT_BLOCK));
         errno = saved_errno;
+        in_fault = 0;
         return;
     }
-    if ((sig == SIGSEGV || sig == SIGBUS) && fa >= g_lo && fa < g_hi)
-        wt_probe("[wt] fault NOT handled: addr %llx sig %d code %d, block state %u, chunk %u, g_wt %d\n",
-                (unsigned long long)fa, sig, si ? si->si_code : -1,
-                (unsigned)atomic_load(&wt_state[(fa - g_lo) / WT_BLOCK]),
-                (unsigned)((fa - g_lo) / COMMIT_CHUNK), (int)atomic_load(&g_wt));
     if ((sig == SIGSEGV || sig == SIGBUS) && lazy_commit(fa)) {  // (a guest page first touched: back it, resume)
         if (plat_touch_hook) plat_touch_hook(fa - g_lo, ctx_write(ctx));
+        in_fault = 0;
         return;
     }
+    // (only a fault nothing could back gets here: the interesting ones. The ordinary first touch of a guest page is
+    // backed above and stays out of the log)
+    if (fa >= g_lo && fa < g_hi)
+        wt_probe("[wt] fault UNRESOLVED: addr %llx sig %d code %d, block state %u, chunk %u, g_wt %d, pc %llx\n",
+                (unsigned long long)fa, sig, si ? si->si_code : -1,
+                (unsigned)atomic_load(&wt_state[(fa - g_lo) / WT_BLOCK]),
+                (unsigned)((fa - g_lo) / COMMIT_CHUNK), (int)atomic_load(&g_wt), (unsigned long long)ctx_pc(ctx));
     uint64_t pc = ctx_pc(ctx);
     uint64_t sp = ctx_sp(ctx), lr = 0, end = 0;
     if (plat_committed(sp, &end) && end - sp >= 8) lr = *(const uint64_t *)(uintptr_t)sp;
