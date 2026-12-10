@@ -412,3 +412,17 @@ cat ../build/mhgu/sync-0220/commit-profile.tsv            # 逐提交冲突画�
 2. 影片路径加探针：hle/movie.c 的帧拷贝前后各一行（plat_probe_line），确认死在拷贝中还是拷贝后。
 3. 看门狗线程：主线程 3 s 没有心跳就记一行（区分卡死被杀和瞬间消失）。
 4. 若确认是故障风暴：把 wt_arm 的布防粒度从 16 KB 提到 64 KB（与 chunk 对齐，少 4 倍故障与 VMA 分裂），或对影片这类大块写入区域做白名单直接不布防。
+
+### 补充（2026-12-11 第二次静默死亡）
+
+写时跟踪重新启用后又死了第二次：跑了 12600 帧 / 413 s，在中枢菜单里，日志最后一行是 `[fs] mounted host directory …/Saves`，没有任何故障报告、没有 `[fault]`、没有 `[exit]`。
+
+结论：这套 mprotect 写跟踪在 Maleoon 935 + MUSL 这套组合上还站不住，而且不是“再修一个点”的问题（两次都是无声死亡，位置不固定：影片、存档挂载后）。
+
+处置：
+- 新增 `[Graphics] NoWriteWatch`（默认 On = 跟踪关闭，渲染器哈希内容），设置 → 图形 里可切换；
+  `MHGU_WRITE_WATCH_ON=1` / `MHGU_NO_WRITE_WATCH` 仍可覆盖，供以后复现；
+- 影片让路机制（`movie_video_active` + `wt_suspend_all`）保留，修好跟踪后直接可用；
+- 待办（跟踪复活时要一起看）：`fs.c` 的 `config_dirty.txt` 每次提交都追加一行，长期使用会无限增长。
+
+如果想帮复现：设置 → 图形 → 关掉 “No page write tracking”，玩到崩，把 `mhgu-log.txt` 发我（现在每行有时间戳）。
