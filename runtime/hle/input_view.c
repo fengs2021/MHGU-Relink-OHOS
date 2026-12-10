@@ -101,6 +101,10 @@ static volatile bool g_dash_zr;
 // holds logical keys 0xf, 0x10, 0x12 and 0x13 for it (0x47d3a4; R + X gives only 0xf and 0x10: 0x12 / 0x13 are what
 // make it R + X + A, also when R is held and X + A comes). The class mappers then read the bit: the Lance's raises its
 // charge key (0x13775ac), the Hammer's another (0x136f48c). The next update clears bits 1..12 (0x47d524).
+#define FN_REQ_CLEAR   0x485ec4u  // (player, request) clear a request bit
+#define REQ_CLEAR_WIPE_LR 0x47ee08u  // (the call in the input wipe: the hunt takes no input now)
+#define FN_QUEST_STATE 0x5a5ed0u  // (quest, kind) 1: the quest's state +0x50 is of that kind
+#define G_QUEST        0x1a38d28u // GOT entry: *quest (as the update reads it)
 #define PL_INPUT_BITS  0x1444u
 #define BITS_WINDOW    0x1u
 #define BITS_RXA       0x400u
@@ -110,6 +114,7 @@ static uint32_t g_act_st, g_act_no, g_player;
 static bool g_drawn;
 static uint32_t g_bar_raw;
 static bool g_bar;              // the item bar was open at the hunter's last update
+static uint32_t g_wiped;        // the player whose input the wipe cleared (input_view.c: req_clear, the hunt takes no input)
 static int g_view;              // the context the gameplay word was last built for
 static bool g_log;
 static uint32_t g_in[2], g_out[2];  // the words last given to / from the translators of each view
@@ -172,6 +177,7 @@ void input_view_status(void) {
 // ---- context and weapon
 static void player_update(Cpu *c) {
     uint32_t pl = c->r[0];
+    g_wiped = 0;  // (once a frame, before the hunter's update: a wipe from the last one is spent)
     if (sane(pl) && call(c, FN_PL_IS_LOCAL, pl, 0, 0) == 1) {
         g_pl_frame = g_frame;
         g_player = pl, g_act_st = LD16(pl + PL_ACT_ST), g_act_no = LD16(pl + PL_ACT_NO);
@@ -192,6 +198,10 @@ static uint64_t g_rxa_frame;   // frame of a pending ChordRXA press (0: none)
 // ChordRXA: what f_47ca28 leaves when it reads R + X + A, without the buttons: the bit for the mapper that runs next and
 // the four keys, for this one update (as the buttons: a move that takes no input now lets it go). A window a real press
 // opened is closed: left running it would keep the bit for another update. Dropped where a button press would be.
+static void req_clear(Cpu *c) {
+    if (c->r[14] == REQ_CLEAR_WIPE_LR) g_wiped = c->r[0];
+    fnhook_call_next(c, FN_REQ_CLEAR);
+}
 static void chord_rxa(Cpu *c, uint32_t pl) {
     bool fresh = g_frame - g_rxa_frame <= 1;
     g_rxa_frame = 0;
@@ -481,6 +491,7 @@ void input_view_apply(void) {
     }
     fnhook_set_outer(FN_TOWN_PAD, hle_register("inputview:town_pad", town_pad));
     fnhook_set_outer(FN_PL_INPUT, hle_register("inputview:pl_input", pl_input));
+    fnhook_set_outer(FN_REQ_CLEAR, hle_register("inputview:req_clear", req_clear));  // (the input wipe: ChordRXA/Sheathe stand down then)
     g_hooked = true;
     LOG("[actions] translators hooked\n");
 }

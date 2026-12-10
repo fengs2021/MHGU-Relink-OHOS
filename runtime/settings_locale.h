@@ -1117,16 +1117,3 @@ static inline const char *settings_text(int language, const char *english) {
         }
     return english;
 }
-        {"Sprint sheathes the weapon", "질주 시 납도"},
-        {"On: pressing Sprint with the weapon out puts it away, as in the later games; keep holding it to run. Only where Sprint is not also the weapon action (guard, charge, aim): give that one an input of its own first. Off: Sprint does nothing with the weapon out, as in the game.", "켜짐: 무기를 꺼낸 상태에서 '질주'를 누르면 무기를 넣습니다. 이후 작품들과 같습니다. 계속 누르고 있으면 달립니다. '질주'가 무기 동작(가드, 차지, 조준)과 같은 입력이 아닐 때만 동작합니다. 먼저 무기 동작에 별도 입력을 지정하세요. 꺼짐: 원래 게임처럼 무기를 꺼낸 상태에서 '질주'는 아무것도 하지 않습니다."},
-        {"Sheathe weapon", "납도"},
-        {"Also in the game's menus was off: turned on, so this binding is used.", "'게임 메뉴에도 적용'이 꺼져 있어서 이 지정이 쓰이도록 켰습니다."},
-        {"Saved. Menu bindings are set, but 'Also in the game's menus' is off: the menus ignore them.", "저장했습니다. 메뉴 바인딩이 설정되어 있지만 '게임 메뉴에도 적용'이 꺼져 있어 메뉴에서 무시됩니다."},
-        {"R + X + A together on one input", "R + X + A를 한 입력에 동시에"},
-        {"Left stick dead zone (%)", "Zona muerta del stick izquierdo (%)"},
-        {"Right stick dead zone (%)", "Zona muerta del stick derecho (%)"},
-        {"How far the left stick (moving) has to be tilted before the game sees it, in percent of a full tilt. Lower lets small tilts count. Too low and a stick that doesn't rest exactly in the middle moves the hunter by itself", "Cuánto hay que inclinar el stick izquierdo (moverse) para que el juego lo note, en porcentaje de la inclinación completa. Un valor menor hace que cuenten las inclinaciones pequeñas. Demasiado bajo, y un stick que no se queda justo en el centro mueve al cazador solo"},
-        {"The same for the right stick (the camera)", "Lo mismo para el stick derecho (la cámara)"},
-        {"Between 0 and 90", "Entre 0 y 90"},
-        {"39 (the game's own)", "39 (el del propio juego)"},
-        {"Compatibility mode", "호환 모드"},

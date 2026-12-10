@@ -39,6 +39,10 @@ typedef enum {
     ACT_ITEMBAR_RIGHT, ACT_ITEMBAR_LEFT,
     // a hunt: sheathe, apart from Y (no button of its own: hle/input_view.c raises the game's sheathe keys)
     ACT_SHEATHE,
+    // a hunt: R + X + A as the game reads the three pressed together (no button: hle/input_view.c sets what the game's
+    // input update sets for them): with the weapon away the stationary draw (Long Sword spirit draw, a shield's guard)
+    // also while moving, with it out the Lance's charge and the like
+    ACT_CHORD_RXA,
     // the menus, the rest of the pad
     ACT_MENU_PLUS, ACT_MENU_MINUS, ACT_MENU_L3, ACT_MENU_R3,
     // a town or the Hub (the gameplay view while the town avatar plays)
@@ -51,10 +55,6 @@ typedef enum {
 // ACT_VIEW_HUNT_ANY when that is not known or does not apply (the Prowler, no hunter on screen): both press A.
 enum { ACT_VIEW_MB1, ACT_VIEW_MB2, ACT_VIEW_TOWN, ACT_VIEWS };
 #define ACT_VIEW_SHEATHED ACT_VIEWS
-    // a hunt: R + X + A as the game reads the three pressed together (no button: hle/input_view.c sets what the game's
-    // input update sets for them): with the weapon away the stationary draw (Long Sword spirit draw, a shield's guard)
-    // also while moving, with it out the Lance's charge and the like
-    ACT_CHORD_RXA,
 #define ACT_VIEW_HUNT_ANY (ACT_VIEWS + 1)
 // OR-ed into a hunt view for act_view: the hunter's item bar is open (L held). A and Y then come only from ItemBarRight /
 // ItemBarLeft and every other action that delivers them is silent: state-scoped actions (actions.c, scopes[])
@@ -128,6 +128,9 @@ typedef struct ActProfile {
     bool log;       // Log: one line per frame
     int scheme;     // Scheme: which control scheme the settings screen shows (ACT_SCHEME_*; 0: the device last used)
     int layout;     // Layout: Simple or Advanced (ACT_LAYOUT_*; 0: Advanced)
+    // SprintSheathes: pressing Dash with the weapon out sheathes it (Valor: a Y tap's stance), as in the later games; only
+    // where Dash is another input than the weapon R-action (act_sprint_sheathe)
+    bool sprint_sheathe;
     ActDevice dev[2];  // 0 [Actions.Pad], 1 [Actions.Kbm]
 } ActProfile;
 
@@ -148,9 +151,6 @@ uint32_t act_row_views(int row);            // bit per ACT_VIEW_* the row's acti
 typedef enum { ACT_ROW_DEFAULT, ACT_ROW_BOUND, ACT_ROW_UNSET, ACT_ROW_CUSTOM } ActRowState;
 // What a row reads for a device: *shown is its head's binding (NULL-like: n 0 and set false for Default); CUSTOM when
 // a member reads something else (edited apart in Advanced)
-    // SprintSheathes: pressing Dash with the weapon out sheathes it (Valor: a Y tap's stance), as in the later games; only where Dash is
-    // another input than the weapon R-action (act_sprint_sheathe)
-    bool sprint_sheathe;
 ActRowState act_row_state(const ActProfile *p, int dev, int row, ActBinding *shown);
 void act_row_set(ActProfile *p, int dev, int row, const ActBinding *b);  // b NULL: Default; b with n 0: not set
 // Another row in the same contexts has this input: Simple does not allow two (the Interact row, which may share an

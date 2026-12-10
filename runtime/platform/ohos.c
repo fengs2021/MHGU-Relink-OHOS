@@ -16,6 +16,8 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <execinfo.h>
+#include <fcntl.h>
+#include <stdarg.h>
 #include <limits.h>
 #include <pthread.h>
 #include <sched.h>
@@ -168,6 +170,30 @@ static int wt_runs, wt_max_runs;                  // read-only runs (as last cou
 static _Atomic int wt_splits;                     // armed blocks made writable since that count (each may split a run)
 static uint64_t wt_lo_b = ~0ull, wt_hi_b;         // blocks ever queried: [lo, hi)
 static _Atomic uint64_t wt_n_query, wt_n_armed, wt_n_fault, wt_n_host, wt_n_efault, wt_n_idle;
+// MHGU_WT_LOG=1: every arming / fault / give-up with its block and state, and a heartbeat from the queries (a crash's
+// last lines then say what the tracking was doing). Off by default: each line goes to stderr (the log file) at once.
+#define WT_PROBE 1  // (probe build: the tracing is on without env.txt, which the shell cannot write on this device)
+// The probe lines also go to a file the debugger can read over hdc (the runtime's own log is in the player's folder,
+// which the shell cannot open). A raw fd and write(): the same helper is used from the fault handler.
+static int wt_pfd = -1;
+static void wt_probe(const char *fmt, ...) {
+    char b[320];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(b, sizeof b, fmt, ap);
+    va_end(ap);
+    if (n <= 0) return;
+    if (n > (int)sizeof b - 1) n = (int)sizeof b - 1;
+    if (wt_pfd < 0) wt_pfd = open("/data/storage/el2/base/haps/entry/files/wt-probe.log", O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (wt_pfd >= 0) { ssize_t w = write(wt_pfd, b, (size_t)n); (void)w; }
+    ssize_t w2 = write(2, b, (size_t)n); (void)w2;
+}
+static int wt_dbg(void) {
+    if (WT_PROBE) return 1;
+    static int on = -1;
+    if (on < 0) on = getenv("MHGU_WT_LOG") != NULL;
+    return on;
+}
 
 static void wt_spin(int i) {
     if (i > 64) sched_yield();
@@ -325,8 +351,11 @@ static void wt_arm(uint64_t rb, uint64_t re, uint64_t lo, uint64_t hi) {
     if (ok) {
         wt_runs++;
         atomic_fetch_add_explicit(&wt_n_armed, re - rb, memory_order_relaxed);
+        if (wt_dbg())
+            wt_probe("[wt] arm blocks %llu..%llu (query %llx..%llx), %d runs so far\n",
+                    (unsigned long long)rb, (unsigned long long)re, (unsigned long long)lo, (unsigned long long)hi, wt_runs);
     } else if (!dead && !atomic_exchange(&g_wt_full, 1)) {  // (ENOMEM: out of map entries; anything else: no use retrying)
-        fprintf(stderr, "[plat] write tracking: mprotect failed (%s) at ~%d read-only runs: no more blocks watched\n",
+        wt_probe("[plat] write tracking: mprotect failed (%s) at ~%d read-only runs: no more blocks watched\n",
                 strerror(err), wt_runs);
     }
 }
@@ -342,14 +371,14 @@ static void wt_init(void) {
     wt_max_runs = (mmc - 25000) / 2;
     long pg = sysconf(_SC_PAGESIZE);
     if (getenv("MHGU_NO_WRITE_WATCH"))
-        fprintf(stderr, "[plat] page write tracking off (MHGU_NO_WRITE_WATCH)\n");
+        wt_probe("[plat] page write tracking off (MHGU_NO_WRITE_WATCH)\n");
     else if (pg <= 0 || (uint64_t)pg > WT_BLOCK || !g_lo || (g_lo & (WT_BLOCK - 1)) || g_hi - g_lo > WT_BLOCKS * WT_BLOCK)
-        fprintf(stderr, "[plat] page write tracking off (page size %ld)\n", pg);
+        wt_probe("[plat] page write tracking off (page size %ld)\n", pg);
     else if (wt_max_runs < 1024)
-        fprintf(stderr, "[plat] page write tracking off (vm.max_map_count %d)\n", mmc);
+        wt_probe("[plat] page write tracking off (vm.max_map_count %d)\n", mmc);
     else {
         on = 1;
-        fprintf(stderr, "[plat] page write tracking on: 16 KB blocks, up to %d read-only runs (vm.max_map_count %d)\n",
+        wt_probe("[plat] page write tracking on: 16 KB blocks, up to %d read-only runs (vm.max_map_count %d)\n",
                 wt_max_runs, mmc);
     }
     atomic_store(&g_wt, on);
@@ -397,12 +426,12 @@ static void wt_tick(uint64_t now) {
     wt_runs = runs;
     if (atomic_load(&g_wt_dead) && !said_dead) {
         said_dead = 1;
-        fprintf(stderr, "[plat] write tracking: out of map entries (vm.max_map_count) where a write needed its page: "
+        wt_probe("[plat] write tracking: out of map entries (vm.max_map_count) where a write needed its page: "
                         "stopped, every page counts as written from now on\n");
     }
     if (!stats || now < next_log) return;
     next_log = now + 2000000000ull;
-    fprintf(stderr, "[plat] 2s write tracking: %llu queries, %llu blocks armed, %llu write faults, %llu host writes, "
+    wt_probe("[plat] 2s write tracking: %llu queries, %llu blocks armed, %llu write faults, %llu host writes, "
                     "%llu unwatched (idle), %llu EFAULT retries | %d armed in %d runs (budget %d), %d hot, %d dirty%s%s\n",
             (unsigned long long)atomic_exchange(&wt_n_query, 0), (unsigned long long)atomic_exchange(&wt_n_armed, 0),
             (unsigned long long)atomic_exchange(&wt_n_fault, 0), (unsigned long long)atomic_exchange(&wt_n_host, 0),
@@ -483,6 +512,16 @@ int plat_written_pages(uint64_t addr, uint64_t size, uint64_t *pages, int max, u
         return n;
     }
     atomic_fetch_add_explicit(&wt_n_query, 1, memory_order_relaxed);
+    if (wt_dbg()) {
+        static uint64_t q_seen, q_last;
+        if (++q_seen - q_last >= 500) {
+            q_last = q_seen;
+            wt_probe("[wt] %llu queries: %llu armed, %llu faults, %llu host writes, %llu EFAULT, %d runs (budget %d)\n",
+                    (unsigned long long)q_seen, (unsigned long long)atomic_load(&wt_n_armed),
+                    (unsigned long long)atomic_load(&wt_n_fault), (unsigned long long)atomic_load(&wt_n_host),
+                    (unsigned long long)atomic_load(&wt_n_efault), wt_runs, wt_max_runs);
+        }
+    }
     uint16_t t = (uint16_t)(now >> 21);
     unsigned char g = (unsigned char)(now >> 30);
     uint64_t b0 = (lo - g_lo) / WT_BLOCK, b1 = (hi - g_lo + WT_BLOCK - 1) / WT_BLOCK;
@@ -540,7 +579,7 @@ int plat_written_pages(uint64_t addr, uint64_t size, uint64_t *pages, int max, u
     static bool said_over;
     if (over && !said_over) {  // (here: no block busy)
         said_over = true;
-        fprintf(stderr, "[plat] write tracking: budget of %d read-only runs (vm.max_map_count) reached: more blocks are "
+        wt_probe("[plat] write tracking: budget of %d read-only runs (vm.max_map_count) reached: more blocks are "
                         "armed only as others are written or go idle\n", wt_max_runs);
     }
     return n;
@@ -821,7 +860,18 @@ static void fault_handler(int sig, siginfo_t *si, void *uc) {
     int saved_errno = errno;  // (the interrupted code may be between a call and its errno check)
     // A write to a block the renderer watches. Before lazy_commit: that one resumes any fault in a backed
     // chunk, and a read-only page would fault again forever.
-    if (sig == SIGSEGV && wt_fault(fa)) { errno = saved_errno; return; }
+    if (sig == SIGSEGV && wt_fault(fa)) {
+        if (wt_dbg() && fa >= g_lo && fa < g_hi)
+            wt_probe("[wt] fault handled at %llx (block %llu)\n", (unsigned long long)fa,
+                    (unsigned long long)((fa - g_lo) / WT_BLOCK));
+        errno = saved_errno;
+        return;
+    }
+    if ((sig == SIGSEGV || sig == SIGBUS) && fa >= g_lo && fa < g_hi)
+        wt_probe("[wt] fault NOT handled: addr %llx sig %d code %d, block state %u, chunk %u, g_wt %d\n",
+                (unsigned long long)fa, sig, si ? si->si_code : -1,
+                (unsigned)atomic_load(&wt_state[(fa - g_lo) / WT_BLOCK]),
+                (unsigned)((fa - g_lo) / COMMIT_CHUNK), (int)atomic_load(&g_wt));
     if ((sig == SIGSEGV || sig == SIGBUS) && lazy_commit(fa)) {  // (a guest page first touched: back it, resume)
         if (plat_touch_hook) plat_touch_hook(fa - g_lo, ctx_write(ctx));
         return;
@@ -847,4 +897,6 @@ void plat_crash_handler_install(void) {
     sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
     sigaction(SIGFPE, &sa, NULL);
     sigaction(SIGILL, &sa, NULL);
+    sigaction(SIGABRT, &sa, NULL);  // (libc's abort: heap corruption and the like report here instead of vanishing)
+    sigaction(SIGBUS, &sa, NULL);
 }

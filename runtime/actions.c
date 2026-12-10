@@ -423,6 +423,7 @@ void act_parse(const char *text, ActProfile *p) {
             else if (same_name(key, "Pointer")) p->pointer = parse_bool(val);
             else if (same_name(key, "SplitDashWeaponR")) p->split = parse_bool(val);
             else if (same_name(key, "SheathedAttackA")) p->sheathed_attack = parse_bool(val);
+            else if (same_name(key, "SprintSheathes")) p->sprint_sheathe = parse_bool(val);
             else if (same_name(key, "SharedInteractFrames")) p->shared_frames = atoi(val) < 0 ? 0 : atoi(val) > 30 ? 30 : atoi(val);
             else if (same_name(key, "Log")) p->log = parse_bool(val);
             else if (same_name(key, "Scheme"))
@@ -456,7 +457,6 @@ static char *read_file(const char *path) {
     buf[n] = 0;
     fclose(f);
     return buf;
-            else if (same_name(key, "SprintSheathes")) p->sprint_sheathe = parse_bool(val);
 }
 
 bool act_load(const char *path, ActProfile *p) {
@@ -790,6 +790,21 @@ int act_validate(const ActProfile *p) {
                         }
                 }
 
+            }
+        }
+    {
+        char which[160];
+        if (act_crouch_clash_in(p, which))
+            say(strstr(which, "follows") ? "[actions] note: Crouch is on %s, which Interact has too: standing still that input only interacts; bind Crouch to an input of its own to crouch"
+                                         : "[actions] conflict: Crouch and Interact are both on %s: standing still Interact wins and Crouch does not fire", which), warnings++;
+    }
+    for (int i = 0; i < ACT_COUNT; i++)
+        if (*defs[i].shared && (p->dev[0].base[i].set || p->dev[1].base[i].set) && defs[i].view == ACT_VIEW_MB1 &&
+            !(i == ACT_DASH && act_split_in(p)))
+            say("[actions] note: %s is the same game input as %s", defs[i].name, defs[i].shared), warnings++;
+    return warnings;
+}
+
 bool act_sprint_sheathe(ActSprintSheathe *s, int view, uint64_t active, uint64_t frame) {
     if (!prof_on || !prof.sprint_sheathe) {
         s->dash = s->ask = false;
@@ -821,20 +836,6 @@ bool act_chord_rxa(ActSheatheKey *s, int view, uint64_t active, uint64_t frame) 
         s->held = held;
     }
     return s->ask;
-}
-            }
-        }
-    {
-        char which[160];
-        if (act_crouch_clash_in(p, which))
-            say(strstr(which, "follows") ? "[actions] note: Crouch is on %s, which Interact has too: standing still that input only interacts; bind Crouch to an input of its own to crouch"
-                                         : "[actions] conflict: Crouch and Interact are both on %s: standing still Interact wins and Crouch does not fire", which), warnings++;
-    }
-    for (int i = 0; i < ACT_COUNT; i++)
-        if (*defs[i].shared && (p->dev[0].base[i].set || p->dev[1].base[i].set) && defs[i].view == ACT_VIEW_MB1 &&
-            !(i == ACT_DASH && act_split_in(p)))
-            say("[actions] note: %s is the same game input as %s", defs[i].name, defs[i].shared), warnings++;
-    return warnings;
 }
 
 void act_init(const char *ini_path) {
