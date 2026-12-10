@@ -17,6 +17,7 @@
 // Pointer feed (Pointer=1, runtime-only probe P1 of the research): before f_5de064 the host's pointer is written to
 // sPad+0x68DC / +0x68E0 and the pad's held word gets bit 24 while it is down; f_5de064 copies both into the button
 // object's pointer block, and the 21 UI readers of that block (if any of them does anything) see a mouse.
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -217,6 +218,16 @@ static void chord_rxa(Cpu *c, uint32_t pl) {
 // as after a Y tap). Dropped where a button press would be: input wiped, quest state 5, weapon away, bar open.
 static uint32_t g_art_req_prev;  // (the ART_REQ bits of the last update, for the rising-edge probe below)
 static int g_art_dir_frames;     // frames left of an art-direction probe run
+static _Atomic unsigned g_art_edge_seq;         // +1 per art request while a stick direction is held (host_input acts)
+static _Atomic uint64_t g_art_edge_until_ns;    // (the blackout offer expires: the moment has passed)
+// True once per art request that arrived with a stick direction already held: the caller (host_input.c) blacks the
+// left stick out for one frame, and the game's own stick->direction press rises while the art pose waits for it.
+int input_view_art_edge(unsigned *seen) {
+    unsigned s = atomic_load(&g_art_edge_seq);
+    if (s == *seen || plat_now_ns() > atomic_load(&g_art_edge_until_ns)) return 0;
+    *seen = s;
+    return 1;
+}
 static void pl_input(Cpu *c) {
     uint32_t pl = c->r[0];
     fnhook_call_next(c, FN_PL_INPUT);
@@ -232,7 +243,15 @@ static void pl_input(Cpu *c) {
             input_get(&bb, st);
             LOG("[art] request %x: game sticks lx %d ly %d rx %d ry %d, act %04x:%u\n", req, st[0], st[1], st[2], st[3],
                 LD16(pl + PL_ACT_ST), LD16(pl + PL_ACT_NO));
-            g_art_dir_frames = 24;
+            g_art_dir_frames = 90;
+            // A Hunter Art whose direction comes from the left stick waits for a fresh direction PRESS; a player who
+            // was already walking into the direction only has it held (no new edge), and the art flashes in place.
+            // Ask host_input for a one-frame stick blackout: 0 next frame, restored the one after - the game's own
+            // stick->direction bits then rise while the art pose is waiting, and the evade goes there.
+            if (st[0] * st[0] + st[1] * st[1] > 20000LL * 20000) {
+                atomic_store(&g_art_edge_seq, atomic_load(&g_art_edge_seq) + 1);
+                atomic_store(&g_art_edge_until_ns, plat_now_ns() + 300000000ull);
+            }
         }
         g_art_req_prev = req;
         if (g_art_dir_frames > 0) {

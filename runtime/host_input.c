@@ -1538,8 +1538,30 @@ void host_input_update(void) {
         }
         if (!held_face) wait_face_release = false;
         overlay_face_positions(menu_positions);
-        if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000) b |= B(BTN_ZL);
-        if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000) b |= B(BTN_ZR);
+        // Triggers with hysteresis and a release grace: some Kit layers deliver the analog trigger with momentary
+        // dropouts, and a one-frame dip read as "released" made ZL / ZR intermittently dead mid-hold. Engage past
+        // 6000, release below 3000, and a dip shorter than 6 frames keeps the button. Every edge logs its raw value
+        // ("sometimes ZL/ZR do nothing" then says exactly what the axis delivered).
+        static int lt_held, rt_held, lt_grace, rt_grace;
+        {
+            int lt = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER), rt = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+            if (lt > 6000) {
+                if (!lt_held) LOG("[input] trigger LT engage (raw %d)\n", lt);
+                lt_held = 1, lt_grace = 6;
+            } else if (lt_held && lt < 3000 && --lt_grace <= 0) {
+                LOG("[input] trigger LT release (raw %d)\n", lt);
+                lt_held = 0;
+            } else if (lt_held) lt_grace = 6;
+            if (rt > 6000) {
+                if (!rt_held) LOG("[input] trigger RT engage (raw %d)\n", rt);
+                rt_held = 1, rt_grace = 6;
+            } else if (rt_held && rt < 3000 && --rt_grace <= 0) {
+                LOG("[input] trigger RT release (raw %d)\n", rt);
+                rt_held = 0;
+            } else if (rt_held) rt_grace = 6;
+            if (lt_held) b |= B(BTN_ZL);
+            if (rt_held) b |= B(BTN_ZR);
+        }
         // sticks: SDL's y is down; the dead zones of the settings
         int ax[4] = {SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX), -SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY),
                      SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX), -SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY)};
@@ -1667,5 +1689,13 @@ void host_input_update(void) {
 #endif
     // Touch buttons have no physical source; carry them through action rebinding after the input suppressions.
     b = act_update(b, script_b | (touch_b & b), menu || (typing && !chat_active()), mix_cancel);
+    // A Hunter Art that started while its stick direction was already held waits for a fresh direction press: black
+    // the left stick out for this one frame, so the axes rise again on the next and the game's own stick-to-direction
+    // press fires while the art pose is waiting (input_view.c asks for this; Absolute Evade's direction).
+    static unsigned art_edge_seen;
+    if (input_view_art_edge(&art_edge_seen)) {
+        LOG("[art] stick blackout frame (lx %d ly %d held -> fresh press next frame)\n", lx, ly);
+        lx = 0, ly = 0;
+    }
     input_set(b, clamp_axis(lx), clamp_axis(ly), clamp_axis(rx), clamp_axis(ry));
 }
