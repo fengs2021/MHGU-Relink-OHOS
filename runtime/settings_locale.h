@@ -1089,5 +1089,3 @@ static inline const char *settings_text(int language, const char *english) {
         }
     return english;
 }
-        {"Smooth walk cycle", "걷기 동작 보정"},
-        {"Evens out the lurch forward the village walk makes once every stride. Takes effect after a restart.", "마을에서 걸을 때 걸음마다 앞으로 튀는 움직임을 고르게 합니다. 재시작 후 적용됩니다."},
