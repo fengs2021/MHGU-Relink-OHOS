@@ -2922,14 +2922,16 @@ void picture_rows(std::vector<Row> &r) {
         for (int i = 1; i < (int)std::size(scales); i++)
             if (std::abs(scales[i] - c.render_scale) < std::abs(scales[pick] - c.render_scale)) pick = i;
         add_choice(r, "render.scale", "3D resolution", pick, {"100%", "90%", "80%", "75%", "66%", "50%", "40%", "33%", "25%"},
-        number(r, "stick.left", "Left stick dead zone (%)", &c.stick_deadzone[0], (int)lo("LeftStickDeadzone"),
-               (int)hi("LeftStickDeadzone"), 1, ini("LeftStickDeadzone"));
-        number(r, "stick.right", "Right stick dead zone (%)", &c.stick_deadzone[1], (int)lo("RightStickDeadzone"),
-               (int)hi("RightStickDeadzone"), 1, ini("RightStickDeadzone"));
                    [](int v) { s.draft.render_scale = scales[v]; }, ini("RenderScale"));
         if (scales[pick] != c.render_scale) r.back().value = std::to_string(c.render_scale) + "%";
         r.back().help = tr("The size of the 3D picture, in percent of the screen's. Lower is faster and softer.");
     }
+    number(r, "stick.left", "Left stick dead zone (%)", &c.stick_deadzone[0], (int)lo("LeftStickDeadzone"),
+           (int)hi("LeftStickDeadzone"), 1, ini("LeftStickDeadzone"));
+    r.back().help = tr("How far the left stick (moving) has to be tilted before the game sees it, in percent of a full tilt. Lower lets small tilts count. Too low and a stick that doesn't rest exactly in the middle moves the hunter by itself");
+    number(r, "stick.right", "Right stick dead zone (%)", &c.stick_deadzone[1], (int)lo("RightStickDeadzone"),
+           (int)hi("RightStickDeadzone"), 1, ini("RightStickDeadzone"));
+    r.back().help = tr("The same for the right stick (the camera)");
     add_choice(r, "upscalefilter", tr("Upscale filter"), c.upscale_filter ? 1 : 0, {tr("Smooth"), tr("Sharp (nearest)")},
                [](int v) { c.upscale_filter = v; }, ini("UpscaleFilter"));
     r.back().help = tr("How a 3D picture below 100% is scaled up to the screen: Smooth blends its pixels; Sharp keeps each one a crisp block, as in the MH4U port. Not used while FSR runs.");
