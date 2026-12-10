@@ -12,11 +12,21 @@
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../hle.h"
 #include "../romfs.h"
+
+// While a movie's video decoder writes frames into guest memory, the page write tracking stands down
+// (platform/ohos.c): arming those pages makes every 16 KB of a frame a write fault, and the burst was what
+// killed the process around the opening movie. 2 s without a frame: the tracking comes back.
+static _Atomic uint64_t g_video_ns;
+int movie_video_active(void) {
+    uint64_t t = atomic_load_explicit(&g_video_ns, memory_order_relaxed);
+    return t != 0 && plat_now_ns() - t < 2000000000ull;
+}
 
 #define MOVIE_EOS 4u
 #define MOVIE_ERR 0x1000u  // (subsdk0's "not initialized" result; any non-zero is a failure to the game)
@@ -609,6 +619,7 @@ static bool emit_frame(Decoder *d, AVFrame *f, int64_t time, uint32_t flags) {
     for (int i = 0; i < NOUT; i++) if (!d->out_busy[i]) { slot = i; break; }
     if (slot < 0) return false;
     uint8_t *o = G2H(d->out_mem[slot]);
+    if (d->video) atomic_store_explicit(&g_video_ns, plat_now_ns(), memory_order_relaxed);
     uint32_t size = 0;
     if (flags & MOVIE_EOS) {
         size = 0;

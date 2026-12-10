@@ -204,7 +204,13 @@ static void wt_rw(uint64_t rb, uint64_t re) {
 static int wt_unprotect(uint64_t b, bool heal) {
     for (int i = 0;; i++) {
         unsigned char s = atomic_load(&wt_state[b]);
-        if (s == WT_BUSY) { wt_spin(i); continue; }
+        if (s == WT_BUSY) {
+            if (i < 200000) { wt_spin(i); continue; }
+            // (its owner is gone or wedged: take it as dirty instead of waiting forever - a hung fault handler would
+            // be a hang of the game, which is worse than one missed page)
+            atomic_store(&wt_state[b], WT_DIRTY), wt_rw(b, b + 1);
+            return 2;
+        }
         if (s != WT_ARMED && (!heal || (s != WT_DIRTY && s != WT_HOT))) return 0;
         if (!atomic_compare_exchange_weak(&wt_state[b], &s, WT_BUSY)) continue;
         wt_rw(b, b + 1);
@@ -256,7 +262,11 @@ static uint64_t wt_open(uint64_t b0, uint64_t b1, unsigned char to, bool all) {
         bool claim = false;
         for (int i = 0; b < b1; i++) {  // (busy: another thread's for a moment; claims go up, so none waits on ours)
             unsigned char s = atomic_load(&wt_state[b]);
-            if (s == WT_BUSY) { wt_spin(i); continue; }
+            if (s == WT_BUSY) {
+                if (i < 200000) { wt_spin(i); continue; }
+                atomic_store(&wt_state[b], WT_DIRTY);  // (wedged: leave it writable, its write is somebody else's news)
+                break;
+            }
             if (s != WT_ARMED && (!all || s == to)) break;
             if (atomic_compare_exchange_weak(&wt_state[b], &s, s == WT_ARMED ? WT_BUSY : to)) { claim = s == WT_ARMED; break; }
         }
@@ -469,18 +479,41 @@ void plat_commit(uint64_t addr, uint64_t size) {
 }
 
 // Reports what GetWriteWatch would, in 4 KB pages, and arms what it reports (see "page write tracking" above).
+// A movie decoder writes whole frames into guest memory in one go (hle/movie.c emit_frame). Armed pages there would
+// fault every 16 KB, and that burst is what killed the process around the opening movie: while a movie decodes,
+// everything armed is set writable again, nothing is armed, and a query answers all-written so the renderer
+// re-uploads instead of trusting a list the tracking is not keeping.
+extern int movie_video_active(void) __attribute__((weak));
+static void wt_suspend_all(void) {
+    if (atomic_load(&g_wt) <= 0) return;
+    for (uint64_t b = wt_lo_b; b < wt_hi_b; b++) {
+        unsigned char s = atomic_load(&wt_state[b]);
+        if (s != WT_ARMED) continue;
+        if (!atomic_compare_exchange_strong(&wt_state[b], &s, WT_BUSY)) continue;
+        wt_rw(b, b + 1);
+        atomic_store(&wt_state[b], WT_UNTRACKED);
+    }
+}
 int plat_written_pages(uint64_t addr, uint64_t size, uint64_t *pages, int max, uint64_t *page) {
-    // OFF by default on HarmonyOS: with the tracking on, the opening movie (movie06.mp4) dies mid-frame — the decoder's
-    // copy into guest memory takes a burst of write faults (16 KB apart at ~1.18 GB) and the process is gone with no
-    // fault report and no nested fault, which points at the kernel / the fault storm rather than at the renderer.
-    // [Graphics] NoWriteWatch or MHGU_WRITE_WATCH_ON=1 turns it back on for the investigation (platform/ohos.c).
+    // On by default (as on Android): the renderer trusts a dirty-page list instead of hashing texture and buffer
+    // contents every frame. MHGU_NO_WRITE_WATCH (any value) turns it off, as on Windows; the movie stand-down below
+    // keeps the frames a movie decoder writes out of the tracking hands either way.
     static int on = -1;
-    if (on < 0) on = getenv("MHGU_WRITE_WATCH_ON") != NULL;
-    if (!on) return -1;  // (the renderer hashes texture / buffer contents instead: the pre-write-tracking behaviour)
+    if (on < 0) on = getenv("MHGU_NO_WRITE_WATCH") == NULL;
+    if (!on) return -1;  // (the renderer hashes texture / buffer contents instead)
     static pthread_once_t once = PTHREAD_ONCE_INIT;
     pthread_once(&once, wt_init);
     if (atomic_load(&g_wt) <= 0 || addr < g_lo || addr > g_hi || size > g_hi - addr || max <= 0) return -1;
     *page = PLAT_PAGE;
+    static bool in_movie;  // (the walk below runs once per transition, not on every query)
+    bool movie = movie_video_active && movie_video_active();
+    if (movie != in_movie) in_movie = movie, wt_suspend_all();  // (entering or leaving: nothing may stay armed)
+    if (movie) {
+        uint64_t lo = addr & ~(PLAT_PAGE - 1), hi = (addr + size + PLAT_PAGE - 1) & ~(PLAT_PAGE - 1);
+        int n = 0;
+        for (uint64_t p = lo; p < hi && n < max; p += PLAT_PAGE) pages[n++] = p;
+        return n;
+    }
     uint64_t now = plat_now_ns();
     wt_tick(now);
     if (!size) return 0;

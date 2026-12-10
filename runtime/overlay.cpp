@@ -1183,7 +1183,7 @@ void overlay_frame(void *cpu) {
             ImGui::BeginChild("##forge_contents");
 #endif
             if (ImGui::CollapsingHeader("About Forge")) {
-                ImGui::Text("Version: %s", "2.0.0");
+                ImGui::Text("Version: %s", FORGE_VERSION_STRING);
                 ImGui::SeparatorText("Developers");
                 ImGui::BulletText("Fexty");
                 ImGui::BulletText("jeffi2287");

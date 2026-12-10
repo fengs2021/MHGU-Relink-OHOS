@@ -8,7 +8,9 @@
 #include "exitcode.h"
 #include "platform.h"
 
-#define LOG(...) fprintf(stderr, __VA_ARGS__)
+// Timed lines (runtime/log.c): each line carries [  <seconds>] since the port started, as upstream does.
+void rt_logf(const char *fmt, ...);
+#define LOG(...) rt_logf(__VA_ARGS__)
 #define FATAL(...) (fprintf(stderr, "FATAL: " __VA_ARGS__), rt_fatal_trace())
 
 // ---- guest address space (32-bit; host address = GUEST_BASE + guest address)
