@@ -335,3 +335,37 @@ cat ../build/mhgu/sync-0220/commit-profile.tsv            # 逐提交冲突画�
 ### 批次 1 之后的下一步（未做）
 
 批次 2（平台层）：plat_written_pages（抄 platform/android.c 的 mprotect 引擎）、plat_lock_file、plat_list_dir、hle/limiter.c、SDL_ohosaudio 缓冲对齐。
+
+## 11. 批次 2 执行记录（平台层：写跟踪 / 帧限速器 / 音频周期，2026-12-10）
+
+### 做了什么
+
+| 项 | 位置 | 说明 |
+|---|---|---|
+| 页写跟踪 | `runtime/platform/ohos.c` | 整套搬自 `runtime/platform/android.c`：16 KB 块，查询后置只读，写故障标记已写，热块退避、map_count 预算、空闲注销。渲染器本来就在调 `plat_written_pages()`（`nvn/vulkan/textures.c:534,553`），此前鸿蒙恒返回 -1 → 每帧整块哈希纹理/缓冲 |
+| 故障处理 | `ohos.c` fault_handler | 写故障先 `wt_fault()`（必须在 `lazy_commit()` 之前，否则只读页无限故障），并保存/恢复 errno |
+| 宿主写 | `ohos.c` plat_commit / plat_protect | `wt_disarm()` / `wt_forget()`：内核或 mprotect 调用者写之前先放开只读 |
+| EFAULT 读 | `ohos.c` plat_pread | 内核写不进只读页：先解除、再 pread、短读继续；连续 EFAULT 走宿主缓冲中转 |
+| pread 声明 | `runtime/platform.h`、`linux.c` | `plat_pread` 从「仅 `__ANDROID__`」改成全 POSIX 声明，`linux.c` 补直通实现（PC 无跟踪） |
+| 帧限速器 | `runtime/hle/limiter.c`（上游 9ecf9ea 整文件）+ `main.c`/`mods.h` | 限速器睡到接近帧时间再自旋，省掉每帧 1–2 ms 空转；`MHGU_SLEEP_LIMITER=0` 回退，`MHGU_SLEEP_LIMITER_LOG=1` 打统计 |
+| 音频周期 | `runtime/services/audio.c` | 鸿蒙也置 `SDL_AUDIO_DEVICE_SAMPLE_FRAMES=480`（10 ms）；`SDL_ohosaudio` 把 OHAudio 回调尺寸钉在 SDL sample frames 上，`pacing()` 再按设备周期算队列目标 |
+
+### 设备实测（HUAWEI SGT-AL10）
+
+```
+[plat] page write tracking on: 16 KB blocks, up to 20265 read-only runs (vm.max_map_count 65530)
+[audren] output stereo; device 48000 Hz, 2 channels, 480 frames/period; queue target 1200 samples
+```
+
+- 队列目标从 1024 帧时的 4096 样本（85 ms）降到 1200 样本（25 ms）。
+- 1500 帧无 FATAL/SIGSEGV，进程存活。
+- 关掉跟踪的手动开关：`env.txt` 里 `MHGU_NO_WRITE_WATCH=1`；统计：`MHGU_WT_STATS=1`（每 2 s 一行）。
+
+### 没做（依赖或收益不足）
+
+- `plat_lock_file` + 着色器缓存单写者（上游 5a4a8ca）：调用点在 `exec.c` 的程序缓存里（与 CACHE_FORMAT 2 一起改），归到批次 4。
+- `plat_list_dir` + romfs 预扫描（上游 c0c33f2）：本仓库直读模式已有自己的 romfs 索引缓存（冷启 34 s、命中 3.9 s），收益只落在首次启动，风险在 `romfs.c`（与上游差 327 行）。
+
+### 下一步
+
+批次 3：12 个设置类提交一次改（死区、选设备、收刀/组合键、相机键、兼容模式开关、日志时间戳），一次重编 `config.c` + `config_store.c` + `settings_panel.cpp` + 两种语言表。
