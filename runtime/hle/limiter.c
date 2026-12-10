@@ -154,7 +154,7 @@ void limiter_init(void) {
     const char *e = getenv("MHGU_SLEEP_LIMITER");
     g_on = e ? atoi(e) > 0 : true;  // (unset: on)
     e = getenv("MHGU_SLEEP_LIMITER_LOG");
-    g_log = true;  // probe build: the 5-second stats without env.txt (the shell can't write it on this device)
+    g_log = e && *e == '1';
     if (!g_on && !g_log) return;  // (nothing hooked: the game's limiter as it is)
     bool ok = fnhook_set(FN_TICK, hle_register("limiter:GetSystemTick", tick_hook)) &&
               fnhook_set(FN_SLEEP, hle_register("limiter:SleepThread", sleep_hook));

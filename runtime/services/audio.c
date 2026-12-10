@@ -149,9 +149,6 @@ static int audio_trace(void) {
     if (level < 0) level = getenv("MHGU_AUDIO_TRACE") ? atoi(getenv("MHGU_AUDIO_TRACE")) : 0;
     return level;
 }
-
-// MHGU_AUDIO_LOG, read once: getenv walks the whole environment, and the updates asked for it on every effect and
-// voice, hundreds of times a second (2% of the game's audio thread).
 static int audio_log(void) {
     static int on = -1;
     if (on < 0) on = getenv("MHGU_AUDIO_LOG") ? 1 : 0;
@@ -237,6 +234,52 @@ static int16_t adpcm_next(const uint8_t *data, uint64_t size, uint32_t s, const 
     return (int16_t)v;
 }
 
+// adpcm_next for count samples from s on, a frame at a time: the same integer steps in the same order and the same
+// history, without a divide, a header read and a bounds check per sample. A frame the buffer ends in goes sample by
+// sample as adpcm_next does (past the end: 0, the history kept).
+static void adpcm_block(const uint8_t *data, uint64_t size, uint32_t s, int count, const int16_t *coefs, ChanState *cs,
+                        int16_t *out) {
+    uint32_t frame = s / 14, n = s % 14;
+    int16_t h0 = cs->h0, h1 = cs->h1;
+    for (int i = 0; i < count; frame++, n = 0) {
+        uint64_t hdr = (uint64_t)frame * 8;
+        if (hdr + 8 > size) {  // (not all 14 nibbles in the buffer)
+            for (; n < 14 && i < count; n++, i++) {
+                if (hdr + 1 + n / 2 >= size) { out[i] = 0; continue; }
+                uint8_t ps = data[hdr];
+                int scale = ps & 15, ci = (ps >> 4) & 7;
+                uint8_t b = data[hdr + 1 + n / 2];
+                int nib = (n & 1) ? (int8_t)(b << 4) >> 4 : (int8_t)b >> 4;
+                int pred = coefs[ci * 2] * h0 + coefs[ci * 2 + 1] * h1;
+                int v = ((nib * (2048 << scale)) + pred + 1024) >> 11;
+                if (v > 32767) v = 32767;
+                if (v < -32768) v = -32768;
+                h1 = h0;
+                h0 = (int16_t)v;
+                out[i] = (int16_t)v;
+            }
+            continue;
+        }
+        uint8_t ps = data[hdr], nb[7];
+        memcpy(nb, data + hdr + 1, 7);
+        int step = 2048 << (ps & 15), ci = (ps >> 4) & 7;
+        int c0 = coefs[ci * 2], c1 = coefs[ci * 2 + 1];
+        for (; n < 14 && i < count; n++, i++) {
+            uint8_t b = nb[n / 2];
+            int nib = (n & 1) ? (int8_t)(b << 4) >> 4 : (int8_t)b >> 4;
+            int pred = c0 * h0 + c1 * h1;
+            int v = ((nib * step) + pred + 1024) >> 11;
+            if (v > 32767) v = 32767;
+            if (v < -32768) v = -32768;
+            h1 = h0;
+            h0 = (int16_t)v;
+            out[i] = (int16_t)v;
+        }
+    }
+    cs->h0 = h0;
+    cs->h1 = h1;
+}
+
 static void mark_end(ChanState *cs, WaveBuf *wb, uint32_t *idx) {
     cs->valid[*idx] = 0;
     *idx = (*idx + 1) % WB_COUNT;
@@ -277,7 +320,8 @@ static int decode_voice(Voice *v, int ch, ChanState *cs, int16_t *out, int need)
                     out[y + n] = pcm[s * v->chans + ch];
                 }
             } else if (v->fmt == 6 && coefs) {
-                for (; n < want; n++) out[y + n] = adpcm_next(data, wb->size, start + cs->offset + n, coefs, cs);
+                if (want > 0) adpcm_block(data, wb->size, start + cs->offset, want, coefs, cs, out + y);
+                n = want > 0 ? want : 0;
             } else if (v->fmt == 3) {  // PCM float
                 const float *pcm = (const float *)data;
                 uint64_t nsamp = wb->size / 4 / v->chans;
