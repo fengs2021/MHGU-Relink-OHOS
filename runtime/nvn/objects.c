@@ -345,6 +345,7 @@ static NvnTexture *texture_from_builder(uint64_t b) {
     return t;
 }
 
+<<<<<<< HEAD
 _Thread_local bool g_nvn_making_screenshot;
 static pthread_mutex_t texture_objects_lock = PTHREAD_MUTEX_INITIALIZER;
 static NvnTexture *texture_objects;
@@ -357,6 +358,10 @@ NVN(nvnTextureInitialize) {
     t->guest_object = (uint32_t)A(0);
     t->next_object = texture_objects;
     texture_objects = t;
+=======
+NVN(nvnTextureInitialize) {
+    NvnTexture *t = texture_from_builder(A(1));
+>>>>>>> c4bf2267 (FSR: show the quest rewards' picture as the game copied it (#547))
     SET_HOST(A(0), t);
     pthread_mutex_unlock(&texture_objects_lock);
     if (ENV("MHGU_TEX_LOG"))  // (debug) every texture made: format, size, flags, storage, layout
