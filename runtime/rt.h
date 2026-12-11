@@ -70,9 +70,6 @@ uint32_t loader_module_symbol(const Module *m, const char *name);  // a symbol t
 // Thread-local data of plugins (-mtp=soft, -ftls-model=initial-exec: R_ARM_TLS_TPOFF32): a thread's block is the 8-byte
 // TCB, then each such module's tls_size bytes at its tls_off. The size is 0 when no plugin uses it.
 uint32_t loader_tls_block_size(void);
-// Thread-local data of plugins (-mtp=soft, -ftls-model=initial-exec: R_ARM_TLS_TPOFF32): every thread's block is the 8-byte
-// TCB, then each such module's tls_size bytes at its tls_off. The size is 0 when no plugin uses it.
-uint32_t loader_tls_block_size(void);
 const char *loader_symbol_at(uint32_t addr, uint32_t *offset);
 
 // ---- dispatch.c

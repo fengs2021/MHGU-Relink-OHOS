@@ -1560,17 +1560,17 @@ void host_input_update(void) {
             if (lt > 6000) {
                 if (!lt_held) LOG("[input] trigger LT engage (raw %d)\n", lt);
                 lt_held = 1, lt_grace = 6;
-            } else if (lt_held && --lt_grace <= 0) {
+            } else if (lt_held && lt < 3000 && --lt_grace <= 0) {
                 LOG("[input] trigger LT release (raw %d)\n", lt);
                 lt_held = 0;
-            }
+            } else if (lt_held) lt_grace = 6;  // a dip above the release threshold just refreshes the grace
             if (rt > 6000) {
                 if (!rt_held) LOG("[input] trigger RT engage (raw %d)\n", rt);
                 rt_held = 1, rt_grace = 6;
-            } else if (rt_held && --rt_grace <= 0) {
+            } else if (rt_held && rt < 3000 && --rt_grace <= 0) {
                 LOG("[input] trigger RT release (raw %d)\n", rt);
                 rt_held = 0;
-            }
+            } else if (rt_held) rt_grace = 6;
             if (lt_held) b |= B(BTN_ZL);
             if (rt_held) b |= B(BTN_ZR);
             static bool lb_was, rb_was;
@@ -1628,11 +1628,8 @@ void host_input_update(void) {
     if (rstick && !rstick_was) touch_lock_toggle();
     rstick_was = rstick;
     if (rstick) b &= ~B(BTN_RSTICK);
-    // A Hunter Art pressed from the touch panel by a direction input ("ControlType directions": the R stick's Up /
-    // Right / Down bits) reads its direction from that input; Absolute Evade must follow the hunter's movement. The
-    // left stick — the pad's, the touch stick's and the keys', all folded in by now — is mirrored into the right one
-    // for the art's first frames (40 ms: the game reads it at the art's start). The mirrored counts are kept out of the
-    // lock-on's own right-stick test, as the art press is not the player turning the camera.
+    // The right-stick motion that a touch Hunter Art pulse added (art_rx/art_ry) is game input, not the player turning
+    // the camera: keep it out of the lock-on's right-stick test. Touch art taps are currently disabled, so these stay 0.
     int64_t look_x = (int64_t)rx - art_rx, look_y = (int64_t)ry - art_ry;
     b |= touch_lock_buttons(b, mouse_moved || look_x * look_x + look_y * look_y > 12000LL * 12000);  // (round: as the game's)
 

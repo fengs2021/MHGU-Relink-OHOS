@@ -30,9 +30,10 @@ void rt_logf(const char *fmt, ...) {
     va_end(ap);
     if (n < 0) return;
     static int busy;
-    for (int i = 0; i < 2000 && __atomic_exchange_n(&busy, 1, __ATOMIC_ACQUIRE); i++)
-        ;                                             // (a moment; past that, log anyway rather than wait)
-    bool locked = __atomic_load_n(&busy, __ATOMIC_ACQUIRE) != 0;
+    bool locked = false;
+    for (int i = 0; i < 2000; i++) {
+        if (!__atomic_exchange_n(&busy, 1, __ATOMIC_ACQUIRE)) { locked = true; break; }  // we own it
+    }                                                 // (a moment; past that, log anyway rather than wait)
     if (!start_ns) start_ns = now_ns();
     if (bol && n > 0) {
         char stamp[STAMP_LEN + 4];

@@ -246,10 +246,12 @@ static void load_file(const char *path, const char *file) {
     if (!f) return;
     fseek(f, 0, SEEK_END);
     long len = ftell(f);
+    if (len < 0) { fclose(f); return; }  // ftell failed: no usable size, fread would get (size_t)-1
     fseek(f, 0, SEEK_SET);
-    char *s = malloc(len + 1);
-    len = (long)fread(s, 1, len, f);
-    s[len] = 0;
+    char *s = malloc((size_t)len + 1);
+    if (!s) { fclose(f); return; }
+    size_t got = fread(s, 1, (size_t)len, f);
+    s[got] = 0;
     fclose(f);
     bool stray;
     parse_text(s, file, &stray);

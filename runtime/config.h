@@ -181,7 +181,7 @@ typedef struct {
     int discord_hunter;       // [Discord] ShowHunter: your hunter's name and HR there too (runtime/hle/presence.c)
     int fill_screen;          // [Display] FillScreen: movies and menu backdrops cover a wider screen (nvn/vulkan/exec.c)
     int touch_controls;       // [Touch] Controls: TOUCH_*, the controls on the screen (runtime/touch.cpp)
-    int touch_hud;            // [Touch] MoveHUD: HUD_*: native HUD moved for touch, or the six-slot bar (nvn/vulkan/exec.c)
+    int touch_hud;            // [Touch] MoveHUD: HUD_*: native HUD moved for touch (nvn/vulkan/exec.c)
     int simple_touch_enabled[SIMPLE_TOUCH_MODES];   // [Touch] SimpleHeavy/Light/Bow/ProwlerRanged:简易触控开关
     int simple_touch_delay[SIMPLE_TOUCH_MODES];     // [Touch] Simple*Delay: 手势触发延迟，默认 30
     int simple_touch_distance[SIMPLE_TOUCH_MODES];  // [Touch] Simple*Distance: 滑动距离阈值，默认 2

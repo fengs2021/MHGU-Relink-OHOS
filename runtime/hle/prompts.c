@@ -318,11 +318,12 @@ static const Letter *letter(uint32_t c) {
 // A TEX file's data as a version of a sheet, unless it is not the sheet's format, nor its size or 2 or 4 times it (a
 // mod's HD sheet: the HD texture mods' are the game's layout at that scale), or a version already
 static bool add_version(Sheet *s, const uint8_t *t, uint32_t n, const char *from) {
-    uint32_t w, h;
-    int fmt;
+    uint32_t w = 0, h = 0;
+    int fmt = 0;
     const uint8_t *data = tex_data(t, n, &w, &h, &fmt);
+    if (!data) return false;  // tex_data leaves w/h/fmt untouched on a bad header; read them only after it succeeds
     int k = (int)w == s->w ? 1 : (int)w == 2 * s->w ? 2 : (int)w == 4 * s->w ? 4 : 0;
-    if (!data || !k || (int)h != s->h * k || fmt != 0x17 || s->nvar == MAX_VARS) return false;
+    if (!k || (int)h != s->h * k || fmt != 0x17 || s->nvar == MAX_VARS) return false;
     uint64_t bytes = (uint64_t)w * h;
     if (data + bytes > t + n) return false;
     for (int v = 0; v < s->nvar; v++)

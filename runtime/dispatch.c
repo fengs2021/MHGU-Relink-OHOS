@@ -457,7 +457,7 @@ static GuestFn dispatch_slow(Cpu *c, DEntry *dcache) {
                registers a blind indirect call goes through (x16/x17 hold the target of a blr). */
             uint32_t off2;
             const char *s2;
-            LOG("[dispatch] x16=%x x17=%x r12=%x sp=%x\n", c->r[16], c->r[17], c->r[12], c->r[13]);
+            LOG("[dispatch] lr=%x r12=%x sp=%x\n", c->r[14], c->r[12], c->r[13]);  // r has 16 entries; x16/x17 are not in it
             LOG("[dispatch] recent targets:");
             for (int k = 31; k >= 0; k--) {
                 uint32_t v = g_recent[(g_recent_n - k) & 31];

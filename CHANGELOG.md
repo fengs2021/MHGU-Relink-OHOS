@@ -280,3 +280,23 @@ PC 与 Android 侧行为不变。
 - 中文：补齐设置说明、武器名称及手柄按键等翻译。
 
 启动加速的具体幅度与设备、存储和模组有关，需在同一设备上比较新旧版本；首次启动仍需读取游戏文件并准备缓存。
+
+
+## 0.4.1-ohos.2 (2026-12-11, static audit fixes)
+
+Per user request, all confirmed issues from static audit were fixed (including bugs in unused code):
+
+Logic bugs (5, clang static analyzer confirmed):
+- hle/prompts.c:323 add_version(): tex_data() returns NULL without writing w/h/fmt on a bad TEX header; original read them before checking data. Now checks data first.
+- cheats.c:250 load_file(): malloc() unchecked; ftell()=-1 made fread(s,1,(size_t)-1). Added ftell<0 / malloc failure returns and size_t got.
+- dispatch.c:460: crash log read c->r[16]/c->r[17] but Cpu.r has 16 entries (0..15). Uses c->r[14] (lr).
+- log.c:31 rt_logf(): spinlock timeout did not distinguish got-lock from timeout, could release another thread's lock. Now only sets locked when __atomic_exchange_n returns 0.
+- host_input.c LT/RT: earlier fix dropped 3000/6000 hysteresis; any value <=6000 decremented grace. Restored: only <3000 decrements, otherwise refresh grace.
+
+Dead code / stale residues (5):
+- hle/input_view.h: removed undefined/uncalled input_view_art_edge() decl and blackout-window comment (0.4.0 art probe residue).
+- rt.h: removed duplicate loader_tls_block_size() declaration.
+- host_input.c: updated stale 'mirror left stick into right' comment (mirror code deleted; now only subtracts art pulse axes).
+- config.h: touch_hud comment dropped deleted six-slot item bar note.
+
+All fixes verified via unified build script scripts/mhgu-build.sh: native-bridge recompiled, undefined vs baseline 0 new, compile clean.
