@@ -172,7 +172,13 @@ void movelog_init(void) {
     fnhook_set(FN_SET_ACTION, hle_register("movelog:set_action", set_action));
     fnhook_set(FN_DO_ACTION, hle_register("movelog:do_action", do_action));
     fnhook_set(FN_PL_INPUT, hle_register("movelog:pl_input", pl_input));
-    if (getenv("MHGU_AUTO_ART")) __atomic_store_n(&g_auto_art, 1, __ATOMIC_RELEASE);
+    if (getenv("MHGU_AUTO_ART")) {
+        __atomic_store_n(&g_auto_art, 1, __ATOMIC_RELEASE);
+        if (atoi(getenv("MHGU_AUTO_ART")) == 2) {   // sweep mode: every 4000:* action in turn, each with its length logged
+            movelog_sweep(0x4000u, 1u, 8u);
+            LOG("[AUTO] sweep 4000:001..008 queued\n");
+        }
+    }
     const char *snap = getenv("MHGU_PLSNAP");
     if (snap && *snap && !(g_snap = fopen(snap, "ab"))) LOG("[moves] can't open %s\n", snap);
     LOG("[moves] logging command table changes\n");

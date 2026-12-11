@@ -178,6 +178,14 @@ static void frame(Cpu *c) {
             static int run;
             static float sx, sz;
             uint16_t st = LD16(pl + 0x2506);
+            {   // read-only: the upstream gate (f_b50bcc tests bit2 of pl+0x4b6) and the check-1 byte
+                static int frames;
+                if (st == 0x4000) {
+                    if (frames++ % 30 == 0)
+                        LOG("[ART-DIAG] gate 4b6=%02x bit2=%u 2749=%02x\n", (unsigned)LD8(pl + 0x4b6u),
+                            (unsigned)((LD8(pl + 0x4b6u) >> 2) & 1u), (unsigned)LD8(pl + 0x2749u));
+                } else frames = 0;
+            }
             if (st == 0x4000) {
                 float x = LDF(pl + 0x40), z = LDF(pl + 0x48);
                 if (!run++) {
@@ -464,7 +472,10 @@ static void emtrace_do_action(Cpu *c) {
 static void art_vt_call(Cpu *c) {
     if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull) {   // (before the call: r[0] is the object)
         uint32_t ob = c->r[0], vt = ob && !(ob & 3) ? LD32(ob) : 0;
-        LOG("[ART-DIAG] 4b6e94 obj %x vtable %x slot+68c %x\n", ob, vt, vt && !(vt & 3) ? LD32(vt + 0x68c) : 0);
+        LOG("[ART-DIAG] 4b6e94 obj %x a1 %u a2 %u a3 %u state(b5)=%u act %04x:%04x\n", ob, c->r[1], c->r[2], c->r[3],
+            ob && !(ob & 3) ? (unsigned)LD8(ob + 5u) : 0u,
+            ob && !(ob & 3) ? (unsigned)LD16(ob + 0x2506u) : 0u,
+            ob && !(ob & 3) ? (unsigned)LD16(ob + 0x250au) : 0u);
     }
     fnhook_call_original(c, 0x4b6e94u);
 }
@@ -474,6 +485,21 @@ static void art_set_call(Cpu *c) {
             c->r[0] && !(c->r[0] & 3) ? (unsigned)LD16(c->r[0] + 0x2506) : 0u,
             c->r[0] && !(c->r[0] & 3) ? (unsigned)LD16(c->r[0] + 0x250a) : 0u);
     fnhook_call_original(c, 0x4831e0u);
+}
+
+// [ART-DIAG] the gate f_4e3604 consults before its action-update chain: f_b50bcc(pl+0x4b0) is a pure read
+// (bit2 of pl+0x4b6) with no side effects. Returning 0 from that one call site makes the state machine skip the
+// update chain entirely for that frame, which is what lets a running action play. Scoped: only that call site,
+// and only while the art is the current action.
+static void gate_scoped(Cpu *c) {
+    if (c->r[14] == 0x4e380cu) {
+        uint32_t pl = c->r[4] - 0x4b0u;
+        if (pl && !(pl & 3) && LD16(pl + 0x2506u) == 0x4000u) {
+            c->r[0] = 0;
+            return;
+        }
+    }
+    fnhook_call_original(c, 0xb50bccu);
 }
 
 void emtrace_init(void) {
@@ -491,6 +517,7 @@ void emtrace_init(void) {
     fnhook_set(FN_SET_ACTION, hle_register("emtrace:set_action", set_action));
     fnhook_set(0x4b6e94u, hle_register("emtrace:art_vt", art_vt_call));
     fnhook_set(0x4831e0u, hle_register("emtrace:art_set", art_set_call));
+    fnhook_set(0xb50bccu, hle_register("emtrace:gate_scoped", gate_scoped));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0x271a40u, hle_register("emtrace:motion", motion));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0xb54640u, hle_register("emtrace:set_motion", set_motion));
     if (g_zako) fnhook_set(FN_HATE_RATE, hle_register("emtrace:hate_rate", hate_rate));
