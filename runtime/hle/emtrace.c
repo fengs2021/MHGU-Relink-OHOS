@@ -422,8 +422,10 @@ static void emtrace_do_action(Cpu *c) {
     if (st == 0x4000) {
         uint32_t pl = c->r[0];
         bool ok = pl >= 0x08000000u && pl < 0xF0000000u && !(pl & 3);
-        LOG("[ART-DIAG] do %04x:%04x param %u | req %x held %08x | from lr %08x\n", st, no, param,
-            ok ? (unsigned)(LD32(pl + 0x143cu) & 7u) : 0u, ok ? (unsigned)LD32(pl + 0x13f4u) : 0u, c->r[14]);
+        uint32_t sys = LD32(G_SYSTEM);
+        LOG("[ART-DIAG] do %04x:%04x param %u | req %x held %08x | step %.4f | from lr %08x\n", st, no, param,
+            ok ? (unsigned)(LD32(pl + 0x143cu) & 7u) : 0u, ok ? (unsigned)LD32(pl + 0x13f4u) : 0u,
+            sys ? (double)LDF(sys + 0x68) : -1.0, c->r[14]);
         g_evade_ns = now;
 
     } else if (g_evade_ns && now - g_evade_ns < 2000000000ull) {
