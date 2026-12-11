@@ -1011,6 +1011,7 @@ struct State {
     uint64_t held;           // buttons held by fingers
     uint64_t last_ns;        // the last touch
     uint64_t cam_ns;         // the last camera drag
+    int art_rx, art_ry;      // axes the Hunter Art pulses added this call (not manual camera input)
 
     uint64_t tap_ns;         // the last short tap on the camera's part (a second one soon after centres it)
     uint64_t step_ns;        // when a drag may move a menu's cursor again
@@ -1924,6 +1925,7 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
     std::lock_guard<std::mutex> l(g_lock);
     State &s = g_s;
     ensure_loaded(s);
+    s.art_rx = s.art_ry = 0;
     s.typing = typing;
     uint64_t now = SDL_GetTicksNS();
     bool menu = overlay_menu_open();
@@ -2068,36 +2070,16 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
         return 0;
     }
     uint64_t touch_b = 0;
-    bool art_active = false;
-    uint64_t art_dir_mask = 0;
-    static uint64_t art_dir_log_ns;
-    // Absolute Evade reads the DIRECTION bit the art trigger carries (a dpad or R-stick bit), not the
-    // analog axes. Override the slot-specific fixed direction with the current movement direction
-    // (left stick, accumulated below). Called at return, after L is final.
-    auto art_redirect_dir = [&]() {
-        if (!art_active || !art_dir_mask) return;
-        if (std::abs(*lx) < 4000 && std::abs(*ly) < 4000) return;  // no movement pushed: keep the slot's own direction
-        uint64_t dir = (std::abs(*lx) > std::abs(*ly))
-            ? (*lx > 0 ? DPAD_RIGHT : DPAD_LEFT)
-            : (*ly > 0 ? DPAD_UP : DPAD_DOWN);
-        if (art_dir_mask & ((1ull<<20)|(1ull<<21)|(1ull<<22)|(1ull<<23))) {
-            static const uint64_t stickdir[4] = {1ull<<21, 1ull<<22, 1ull<<23, 1ull<<20};
-            dir = dir == DPAD_RIGHT ? stickdir[1] : dir == DPAD_LEFT ? stickdir[3]
-                : dir == DPAD_UP ? stickdir[0] : stickdir[2];
-        }
-        *buttons = (*buttons & ~art_dir_mask) | dir;
-        if (now - art_dir_log_ns > 1000000000ull) { art_dir_log_ns = now;
-            fprintf(stderr, "[art] evade dir lx %d ly %d mask %llx -> %llx\n", *lx, *ly,
-                    (unsigned long long)art_dir_mask, (unsigned long long)dir); }
-    };
     for (Pulse &p : s.pulse)
         if (p.until > now && now >= p.from) {
             touch_b |= p.buttons, *buttons |= p.buttons;
-            // A Hunter Art tap on the panel: mirror the movement stick into the R-stick axes for the pulse's duration.
-            // The art's evade direction comes from the R-stick axes at the trigger (Control Type routes the art to the
-            // R-stick), and the player aims the evade by pointing the movement stick - so the left stick value as of
-            // this frame (virtual touch stick + hardware controller + keyboard, all accumulated) becomes the direction.
-            if (p.art) { art_active = true; art_dir_mask |= (p.buttons & (DPAD_UP|DPAD_DOWN|DPAD_LEFT|DPAD_RIGHT|(1ull<<20)|(1ull<<21)|(1ull<<22)|(1ull<<23))); }
+            if (p.art && (p.buttons & ((1ull << 21) | (1ull << 22) | (1ull << 23)))) {
+                // Native art selection needs axes; its control-type routing keeps these out of camera input.
+                int ax = (p.buttons & (1ull << 22)) ? 32767 : 0;
+                int ay = (p.buttons & (1ull << 21)) ? 32767 : (p.buttons & (1ull << 23)) ? -32767 : 0;
+                *rx += ax, *ry += ay;
+                s.art_rx += ax, s.art_ry += ay;
+            }
         }
     if (s.ammo_pulse.until > now && now >= s.ammo_pulse.from)
         touch_b |= s.ammo_pulse.buttons, *buttons |= s.ammo_pulse.buttons;
@@ -2107,7 +2089,7 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
         *cam_dx += s.cam_dx * k, *cam_dy += s.cam_dy * k;
     }
     s.cam_dx = s.cam_dy = 0;
-    if (!visible || s.edit) art_redirect_dir(); return touch_b;
+    if (!visible || s.edit) return touch_b;
     touch_b |= s.held;
     *buttons |= s.held;
     bool virtual_right_stick = false;
@@ -2148,7 +2130,7 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
                 *ly += (int)((s.by - s.ky) / r * 32767);
             }
         }
-        art_redirect_dir(); return touch_b;
+        return touch_b;
     }
     if (s.menu) {  // the left stick only moves the hunter; only screen swipes press the d-pad to select menu entries
         float r = DEFS[C_STICK].r * s.layout.scale[C_STICK] * s.h;
@@ -2160,7 +2142,7 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
                 *lx += (int)(dx * t * 32767), *ly += (int)(dy * t * 32767);
             }
         }
-        art_redirect_dir(); return touch_b;
+        return touch_b;
     }
     if (s.stick_on && s.h > 0) {
         float r = DEFS[C_STICK].r * s.layout.scale[C_STICK] * s.h;
@@ -2173,10 +2155,15 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
             *lx += (int)(dx * t * 32767), *ly += (int)(dy * t * 32767);
         }
     }
-    art_redirect_dir(); return touch_b;
+    return touch_b;
 }
 
 extern "C" bool touch_visible(void) { return g_visible; }
+extern "C" void touch_art_axes(int *rx, int *ry) {
+    std::lock_guard<std::mutex> l(g_lock);
+    if (rx) *rx = g_s.art_rx;
+    if (ry) *ry = g_s.art_ry;
+}
 extern "C" bool touch_drawn(void) {
     MenuGeom pause;
     return g_visible || g_gear_only || menuptr_mix_pause_region(&pause);
@@ -2329,6 +2316,7 @@ static void reset_touch_input(State &s) {
     for (Finger &f : s.f) f.kind = F_NONE;
     for (Pulse &p : s.pulse) p.until = 0;
     s.stick_on = false, s.run = false, s.held = 0, s.cam_dx = s.cam_dy = 0, s.pinch = false;
+    s.art_rx = s.art_ry = 0;
     s.ammo_hold = s.ammo_ready = s.bar_since = 0;
     s.ammo_pulse = {};
     s.ammo_arrow_source = s.item_arrow_source = false;
