@@ -354,7 +354,26 @@ extern "C" int core_start(const char *files, const char *game, const char *confi
     setenv("MHGU_HOME", g_files, 1);   // all writable files (mods/cheats/saves/ini) live in the app sandbox:
                                       // the picked folder is read-only through the file service, so native writes
                                       // (config .tmp + rename, saves) fail there (NX2Harmony does the same).
-    setenv("MHGU_DATA_DIR", g_game, 1);
+    setenv("MHGU_DATA_DIR", g_game, 1);    setenv("MHGU_DATA_DIR", g_game, 1);
+
+    // Test mode: a control.txt in the files folder turns the run into a self-driving test (main.c's MHGU_DEV
+    // branch does this on Android; a release build lacks it). The game boots straight into quest 101 with the
+    // action/log tracing on, and commands appended to control.txt (plact 4000 1 64 ...) drive the hunter.
+    // Delete control.txt and restart for normal play.
+    {
+        char ctl[1100];
+        struct stat sb;
+        snprintf(ctl, sizeof ctl, "%s/control.txt", g_files);
+        if (stat(ctl, &sb) == 0) {
+            setenv("MHGU_CONTROL", ctl, 1);
+            setenv("MHGU_QUICKHUNT", "101", 1);
+            setenv("MHGU_LOG_MOVES", "1", 1);
+            setenv("MHGU_EMTRACE", "1", 1);
+            setenv("MHGU_CJTRACE", "1", 1);
+            setenv("MHGU_ART_FULL", "1", 1);
+            LOG("test mode: control=%s", ctl);
+        }
+    }
     /* ---- direct-read mode ----------------------------------------------------------------
        The launcher passes the player's REAL folders (game + config) and sets MHGU_DIRECT=1.
        Then nothing is mirrored into the sandbox: the config .ini, Saves/, mods/ and the game
