@@ -26,7 +26,6 @@
 #include "../config.h"
 #include "../hle.h"
 #include "input.h"
-#include "../touch.h"
 #include "input_view.h"
 
 #define FN_MB_UPDATE   0x5de064u  // (button object) cur / prev / trig / rel and the pointer block from the pad's word
@@ -223,14 +222,6 @@ static void pl_input(Cpu *c) {
     fnhook_call_next(c, FN_PL_INPUT);
     if (!g_on) g_sheathe_frame = 0, g_sheathe_wait = false, g_sheathe_asked = 0, g_rxa_frame = 0;  // (no translator)
     if (pl != g_player || g_pl_frame != g_frame) return;
-    // The touch panel art tap: raise +0x143c bit n directly (the upstream HunterArtKeys design). No synthetic
-    // ControlType buttons are injected, so hardware-gamepad art triggers run on their own native channel and the
-    // art direction is the hunter movement stick, as on PC.
-    int tap = touch_art_tap_consume();
-    if (tap >= 0) {
-        if (sane(pl) && !g_bar) ST32(pl + 0x143cu, LD32(pl + 0x143cu) | 1u << tap);
-        LOG("[art] touch tap slot %d -> request raised", tap + 1);
-    }
     uint32_t req = sane(pl) ? LD32(pl + 0x143cu) & 7u : 0;  // PL_ART_REQ bits 0..2 (probe)
     if ((req & 7) && !(g_art_req_prev & 7)) LOG("[art] request %x", req);
     g_art_req_prev = req;

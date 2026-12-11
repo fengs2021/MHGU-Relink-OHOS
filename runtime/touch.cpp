@@ -1049,9 +1049,6 @@ uint64_t g_layout_generation;
 // The touch panel's art tap, handed to input_view as a request-bit raise (+0x143c bit n; the upstream HunterArtKeys
 // design): no synthetic ControlType button combos are injected, so hardware-gamepad art triggers and these taps run
 // on separate channels and the art's direction is the hunter's movement stick at the start.
-static std::atomic<int> g_art_tap_slot{0};       // 0: none, 1..3: slot n + 1
-static std::atomic<uint64_t> g_art_tap_ns{0};    // when the tap happened
-
 bool art_touch_enabled(const State &s, const Zones &z) {
     return s.in_quest && presence_in_quest() && !s.menu && !s.typing && !s.edit && !overlay_menu_open() &&
            z.n[TZ_ARTS] && !stale(z, TZ_ARTS);
@@ -1060,7 +1057,6 @@ void cancel_art_input(State &s) {
     for (Finger &f : s.f) if (f.kind == F_ARTS) f.kind = F_MENU, f.part = 0;
     for (Pulse &p : s.pulse) if (p.art) p = {};
     s.art_flash = 0;
-    g_art_tap_slot.store(0, std::memory_order_release);
 }
 bool art_touch_begin(State &s, Finger &f, const Zones &z, float x, float y) {
     if (!art_touch_enabled(s, z) || !zone_rect(z, TZ_ARTS, s.w, s.h).in(x, y)) return false;
@@ -1880,15 +1876,13 @@ extern "C" bool touch_event(const SDL_Event *e) {
         tap_due();  // a tap: that bar slot's item, or Y on the native bar
     }
     if (f->kind == F_ARTS && tap && !f->done && f->part >= 0 && f->part < 3) {
-        // The tap asks for the art through the REQUEST-BIT channel (input_view raises +0x143c bit n directly, the same
-        // design as upstream's HunterArtKeys): no synthetic button combos are injected, so a hardware gamepad's own
-        // art triggers and this one can never step on each other, and the art's direction is whatever the hunter's
-        // movement stick says at the start (the left stick, analog, held - no fresh press needed).
-        int slot = f->part;
-        g_art_tap_slot.store(slot + 1, std::memory_order_release);
-        g_art_tap_ns.store(now, std::memory_order_release);
-        s.art_row = f->ctl, s.art_flash = now + 250 * MS, tap_due();
-        fprintf(stderr, "[touch] Hunter Art tap: row %d slot %d -> request bit\n", f->ctl + 1, slot + 1);
+        uint64_t buttons = weapon_art_buttons(f->part);
+        if (buttons) {
+            pulse(s, buttons, 120 * MS, 0, false, true),
+                s.art_row = f->ctl, s.art_flash = now + 250 * MS, tap_due();
+            fprintf(stderr, "[touch] Hunter Art tap: row %d slot %d buttons %llx\n", f->ctl + 1, f->part + 1,
+                    (unsigned long long)buttons);
+        }
     }
     if (f->kind == F_BUTTON && f->ctl == C_LOCK && tap && !cancel && s.in_quest && !s.menu && !overlay_menu_open() &&
         config_live_lock_on()) {
@@ -2077,8 +2071,11 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
     for (Pulse &p : s.pulse)
         if (p.until > now && now >= p.from) {
             touch_b |= p.buttons, *buttons |= p.buttons;
-            // (Hunter Art taps no longer inject anything: the tap raises the game's request bit directly through
-            // input_view, and the art's direction is the hunter's movement stick, as on PC)
+            // A Hunter Art tap on the panel: mirror the movement stick into the R-stick axes for the pulse's duration.
+            // The art's evade direction comes from the R-stick axes at the trigger (Control Type routes the art to the
+            // R-stick), and the player aims the evade by pointing the movement stick - so the left stick value as of
+            // this frame (virtual touch stick + hardware controller + keyboard, all accumulated) becomes the direction.
+            if (p.art) *rx += *lx, *ry += *ly;
         }
     if (s.ammo_pulse.until > now && now >= s.ammo_pulse.from)
         touch_b |= s.ammo_pulse.buttons, *buttons |= s.ammo_pulse.buttons;
@@ -2158,14 +2155,6 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
 }
 
 extern "C" bool touch_visible(void) { return g_visible; }
-extern "C" int touch_art_tap_consume(void) {
-    uint64_t now = SDL_GetTicksNS();
-    int slot = g_art_tap_slot.load(std::memory_order_acquire);
-    uint64_t ns = g_art_tap_ns.load(std::memory_order_acquire);
-    if (!slot || now - ns > 1500 * MS) return -1;  // (stale: the game never polled it in time)
-    g_art_tap_slot.store(0, std::memory_order_release);
-    return slot - 1;  // 0..2
-}
 extern "C" bool touch_drawn(void) {
     MenuGeom pause;
     return g_visible || g_gear_only || menuptr_mix_pause_region(&pause);
