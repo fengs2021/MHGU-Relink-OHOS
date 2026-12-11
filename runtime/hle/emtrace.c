@@ -200,10 +200,11 @@ static void frame(Cpu *c) {
         if (pl) {   // the player's vtable slot the action update calls (vtable + 0x68c): the function that ends an action
             static int vt_done;
             if (!vt_done) {
-                uint32_t vt = LD32(pl);
-                if (vt >= 0x08000000u && vt < 0xF0000000u) {
+                uint32_t vt = LD32(pl);   // (the vtable lives low, 0x019f....: no 0x08000000 bound here)
+                if (vt && !(vt & 3)) {
                     vt_done = 1;
-                    LOG("[ART-DIAG] player %x vtable %x slot+68c %x slot+2f8 %x\n", pl, vt, LD32(vt + 0x68c), LD32(vt + 0x2f8));
+                    LOG("[ART-DIAG] player %x vtable %x slot+68c %x slot+2f8 %x slot+718 %x\n", pl, vt,
+                        LD32(vt + 0x68c), LD32(vt + 0x2f8), LD32(vt + 0x718));
                 }
             }
         }
