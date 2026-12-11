@@ -37,10 +37,6 @@ static double get(axis_get_fn f, const struct GamePad_AxisEvent *e) {
 
 
 static double axabs(double v) { return v < 0 ? -v : v; }
-// ZL/ZR: prefer the Kit's digital ButtonInputMonitor (reliable DOWN/UP). Once a digital event for a trigger arrives,
-// the analog axis stops writing that virtual axis, so a pad whose trigger axis sticks after release cannot undo the
-// digital UP(0) and latch the button forever. Pads without digital trigger events still work via the axis below.
-static bool g_zl_digital, g_zr_digital;
 static double axis_unit(double v) {           // -1..1, or raw 8/16-bit scaled down (NX2Harmony)
     if (axabs(v) > 1.0001) v /= (axabs(v) <= 255.5 ? 255.0 : 32767.0);
     return v > 1 ? 1 : v < -1 ? -1 : v;
@@ -63,11 +59,8 @@ static void on_button(const struct GamePad_ButtonEvent *e, int sdl_btn, int trig
             fprintf(stderr, "[PAD-DIAG] kit button %d %s (sdl %d trig_axis %d)\n", key, down ? "down" : "up", sdl_btn, trigger_axis);
         }
     }
-    if (trigger_axis >= 0) {
-        if (trigger_axis == 4) g_zl_digital = true;
-        if (trigger_axis == 5) g_zr_digital = true;
-        core_gamepad(2, trigger_axis, down ? 32767 : 0);
-    } else                   core_gamepad(1, sdl_btn, down ? 1 : 0);
+    if (trigger_axis >= 0) core_gamepad(2, trigger_axis, down ? 32767 : 0);
+    else                   core_gamepad(1, sdl_btn, down ? 1 : 0);
 }
 #define BTN(name, sdl, trig) \
 static void cb_##name(const struct GamePad_ButtonEvent *e) { on_button(e, sdl, trig); }
@@ -99,23 +92,10 @@ static void on_axis(const struct GamePad_AxisEvent *e) {
             core_gamepad(2, 3, (int)(axis_unit(sy) * 32767));
             break;
         }
-        case LEFT_TRIGGER: case RIGHT_TRIGGER: {
-            // ZL/ZR also have digital ButtonInputMonitors (cb_zl/cb_zr) which write the same virtual axes 4/5 with a
-            // reliable DOWN=32767 / UP=0. Some pads keep reporting a nonzero trigger axis after release: writing that
-            // here would overwrite the digital UP(0) and latch ZL/ZR forever. So the axis monitor only ever raises the
-            // axis (for pads whose button monitor is missing); release is owned exclusively by the digital button.
-            double v = axabs(brake);
-            if (axabs(gas) > v) v = axabs(gas);
-            if (axabs(z)   > v) v = axabs(z);
-            if (axabs(rz)  > v) v = axabs(rz);
-            if (axabs(x)   > v) v = axabs(x);
-            if (axabs(y)   > v) v = axabs(y);
-            int axis = src == LEFT_TRIGGER ? 4 : 5;
-            bool digital = axis == 4 ? g_zl_digital : g_zr_digital;
-            if (!digital)  // once digital events exist, they own this axis; never overwrite their UP with a stuck high value
-                core_gamepad(2, axis, axis_unit(v) > 0.5 ? 32767 : 0);
-            break;
-        }
+        // ZL/ZR and the d-pad are handled by their ButtonInputMonitors above (one DOWN/UP event each, exactly once).
+        // Their AxisInputMonitors are deliberately not written here: on pads whose trigger axis sticks after release,
+        // an axis write would undo the digital UP and latch the button; and a d-pad axis event would fight the
+        // button's own down/up. Nothing is lost: every trigger and d-pad direction has its own button monitor.
         default: break;
     }
 }
