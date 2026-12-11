@@ -12,6 +12,9 @@
 
 static volatile uint64_t g_buttons;
 static volatile int32_t g_sticks[4];  // lx, ly, rx, ry (-32767..32767, y up)
+// A direction an art's own start implies, held while the art plays (hle/emtrace.c pins the action so it is not
+// re-decided every frame; this is the movement the move expects, taken from the d-pad bit it started with).
+volatile int32_t g_art_drive[2];
 static int64_t sampling;
 // The game actions: staged by the host thread, published with the buttons (one lock), copied into the "delivered"
 // set when the game reads player 1's pad, so the buttons and the actions it latches come from the same host update.
@@ -32,6 +35,9 @@ void input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry)
     act_pub.ptr_down = act_staged.ptr_down, act_pub.ptr_valid = act_staged.ptr_valid;
     memset(act_staged.pulse, 0, sizeof act_staged.pulse);
     g_buttons = buttons;
+    if (g_art_drive[0] || g_art_drive[1]) {   // (an art in flight: its direction stands in for the stick)
+        lx = g_art_drive[0], ly = g_art_drive[1];
+    }
     g_sticks[0] = lx, g_sticks[1] = ly, g_sticks[2] = rx, g_sticks[3] = ry;
     pthread_mutex_unlock(&act_lock);
 }
