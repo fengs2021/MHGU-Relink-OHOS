@@ -152,7 +152,7 @@ static void set_cmdtbl2(Cpu *c) {
 
 void movelog_init(void) {
     const char *e = getenv("MHGU_LOG_MOVES");
-    if (!e || !*e || *e == '0') return;
+    if ((!e || !*e || *e == '0') && !config_live_art_gauges_full()) return;   // (the art test also logs the action chain)
     fnhook_set(FN_SET_CMDTBL, hle_register("movelog:set_cmdtbl", set_cmdtbl));
     fnhook_set(FN_SET_CMDTBL2, hle_register("movelog:set_cmdtbl2", set_cmdtbl2));
     fnhook_set(FN_SET_ACTION, hle_register("movelog:set_action", set_action));

@@ -190,14 +190,6 @@ static void frame(Cpu *c) {
                 run = 0;
             }
         }
-        if (pl && g_hold_until && now < g_hold_until) {
-            // keep the started action: writing it back every frame is what the button would have done
-            if ((uint16_t)LD16(pl + 0x2506) != g_hold_st) ST16(pl + 0x2506, g_hold_st), ST16(pl + 0x250a, g_hold_no);
-        } else if (g_hold_until && now >= g_hold_until) {
-            g_hold_until = 0;
-            extern volatile int32_t g_art_drive[2];
-            g_art_drive[0] = g_art_drive[1] = 0;
-        }
         if (pl && g_art_req >= 0 && g_art_req < 3) {
             ST32(pl + 0x143c, LD32(pl + 0x143c) | 1u << g_art_req);
             LOG("[cj] art %d asked for (gauge %u/%u)\n", g_art_req, LD16(pl + 0x2758 + 2 * g_art_req), LD16(pl + 0x275e + 2 * g_art_req));
@@ -433,12 +425,7 @@ static void emtrace_do_action(Cpu *c) {
         LOG("[ART-DIAG] do %04x:%04x param %u | req %x held %08x | from lr %08x\n", st, no, param,
             ok ? (unsigned)(LD32(pl + 0x143cu) & 7u) : 0u, ok ? (unsigned)LD32(pl + 0x13f4u) : 0u, c->r[14]);
         g_evade_ns = now;
-        g_hold_until = now + 900000000ull, g_hold_st = (uint16_t)st, g_hold_no = (uint16_t)no;
-        {   // the d-pad bit the art started with is the way it travels (64 down, 0x10 up, 0x20 right, 0x80 left)
-            extern volatile int32_t g_art_drive[2];
-            g_art_drive[0] = (param == 0x20) ? 32767 : (param == 0x80) ? -32767 : 0;
-            g_art_drive[1] = (param == 0x10) ? 32767 : (param == 0x40) ? -32767 : 0;
-        }
+
     } else if (g_evade_ns && now - g_evade_ns < 2000000000ull) {
         // whatever replaces the evade right after it: this is the action that cut it short
         LOG("[ART-DIAG] after-evade do %04x:%04x param %u | +%.0f ms | from lr %08x\n", st, no, param,

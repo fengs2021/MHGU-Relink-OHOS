@@ -35,9 +35,6 @@ void input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry)
     act_pub.ptr_down = act_staged.ptr_down, act_pub.ptr_valid = act_staged.ptr_valid;
     memset(act_staged.pulse, 0, sizeof act_staged.pulse);
     g_buttons = buttons;
-    if (g_art_drive[0] || g_art_drive[1]) {   // (an art in flight: its direction stands in for the stick)
-        lx = g_art_drive[0], ly = g_art_drive[1];
-    }
     g_sticks[0] = lx, g_sticks[1] = ly, g_sticks[2] = rx, g_sticks[3] = ry;
     pthread_mutex_unlock(&act_lock);
 }
