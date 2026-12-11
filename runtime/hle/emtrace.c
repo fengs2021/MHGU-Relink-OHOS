@@ -478,16 +478,25 @@ static void art_set_call(Cpu *c) {
 
 // [ART-DIAG] f_4b6f68 decides whether an action survives: it calls five checks in a row and drops the action
 // (set back to 0001:0000) as soon as one of them does not return 1. Log each one's result so the failing step shows.
-static void chk(const char *what, Cpu *c, uint32_t fn, uint32_t want_lr) {
-    uint32_t lr = c->r[14];   // (before the call: the caller's return address tells whether this is f_4b6f68's check)
+static void chk(const char *what, Cpu *c, uint32_t fn, int *seen) {
+    uint32_t pl = c->r[0];
     fnhook_call_original(c, fn);
-    if (lr == want_lr && g_evade_at && plat_now_ns() - g_evade_at < 500000000ull)
-        LOG("[ART-DIAG] check %s (from 4b6f68) -> %u\n", what, (unsigned)c->r[0]);
+    // the first of each check after an art started: that is the pass that decides whether the art survives
+    if (!*seen && g_evade_at && plat_now_ns() - g_evade_at < 400000000ull) {
+        *seen = 1;
+        LOG("[ART-DIAG] check %s -> %u | act now %04x:%04x\n", what, (unsigned)c->r[0],
+            pl && !(pl & 3) ? (unsigned)LD16(pl + 0x2506) : 0u, pl && !(pl & 3) ? (unsigned)LD16(pl + 0x250a) : 0u);
+    }
+    if (g_evade_at && plat_now_ns() - g_evade_at > 400000000ull) *seen = 0;   // (re-arm for the next art)
 }
-static void chk_47bcd0(Cpu *c) { chk("47bcd0", c, 0x47bcd0u, 0x4b7060u); }
-static void chk_47c7ec(Cpu *c) { chk("47c7ec", c, 0x47c7ecu, 0x4b7074u); }
-static void chk_4a1bc0(Cpu *c) { chk("4a1bc0", c, 0x4a1bc0u, 0x4b7088u); }
-static void chk_485e2c(Cpu *c) { chk("485e2c", c, 0x485e2cu, 0x4b709cu); }
+static int seen_47bcd0;
+static void chk_47bcd0(Cpu *c) { chk("47bcd0", c, 0x47bcd0u, &seen_47bcd0); }
+static int seen_47c7ec;
+static void chk_47c7ec(Cpu *c) { chk("47c7ec", c, 0x47c7ecu, &seen_47c7ec); }
+static int seen_4a1bc0;
+static void chk_4a1bc0(Cpu *c) { chk("4a1bc0", c, 0x4a1bc0u, &seen_4a1bc0); }
+static int seen_485e2c;
+static void chk_485e2c(Cpu *c) { chk("485e2c", c, 0x485e2cu, &seen_485e2c); }
 
 void emtrace_init(void) {
     const char *e = getenv("MHGU_EMTRACE");
