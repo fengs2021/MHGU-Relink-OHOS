@@ -90,6 +90,7 @@
     .bold_text = BOLD_TEXT_DEFAULT,                                                                 \
     .compat_mode = 0,                                                                               \
     .no_write_watch = 1,                                                                            \
+    .art_gauges_full = 1,                                                                            \
     /* [HDR] */                                                                                 \
     .hdr = 0,                                                                                   \
     .hdr_peak = 1000.0f,                                                                        \
@@ -513,7 +514,7 @@ static const char DEFAULT_INI[] =
     "; Keep the three Hunter Art gauges full (testing the arts: an art with an empty gauge is not used at all,\n"
     "; the request rises but the art does not start)\n"
     "; Default: Off\n"
-    "ArtGaugesFull = Off\n"
+    "ArtGaugesFull = On\n"
     "\n"
     "; Confirm button in the settings menu (F1, or Minus + Plus on a controller). The game's own menus are unchanged.\n"
     "; Original, South (bottom button), East (right button)\n"
