@@ -2091,13 +2091,12 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
         if (p.until > now && now >= p.from) {
             touch_b |= p.buttons, *buttons |= p.buttons;
             if (p.art) {
-                if (p.buttons & ((1ull << 21) | (1ull << 22) | (1ull << 23))) {
-                    // Native art selection needs axes; its control-type routing keeps these out of camera input.
-                    int ax = (p.buttons & (1ull << 22)) ? 32767 : 0;
-                    int ay = (p.buttons & (1ull << 21)) ? 32767 : (p.buttons & (1ull << 23)) ? -32767 : 0;
-                    *rx += ax, *ry += ay;
-                    s.art_rx += ax, s.art_ry += ay;
-                }
+                // An art triggered by a stick direction reads its evade direction from that stick's axes. Feed it the
+                // LEFT stick's value (the player's movement direction): the evade goes where the hunter is moving, not
+                // a fixed direction per slot. The left stick is the real movement input - virtual touch stick, hardware
+                // controller and keyboard are all folded into lx/ly by the time we run.
+                s.art_rx += *lx, s.art_ry += *ly;
+                *rx += *lx, *ry += *ly;
             }
         }
     if (s.ammo_pulse.until > now && now >= s.ammo_pulse.from)
