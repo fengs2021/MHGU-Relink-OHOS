@@ -41,6 +41,7 @@ static uint32_t g_forced = ~0u;  // the last action started from the control fil
 // "art <n>": our hunter asks for Hunter Art n (0..2) at the next frame, as its buttons would (player +0x143c bit n)
 static volatile int g_art_req = -1;
 static bool g_art_full;   // keep the three Hunter Art gauges full (MHGU_ART_FULL, or the setting)
+static uint64_t g_evade_at;   // when the art became the current action (the action-path probes key off it)
 // The game re-decides the hunter's action every frame from the buttons; on this port the art's d-pad press does not
 // survive into the next frame (the tap injects the bit for one pulse), so 4000:0001 is replaced by standing one frame
 // later. Keep the action it started pinned for its own duration so the move plays out.
@@ -179,6 +180,7 @@ static void frame(Cpu *c) {
             static float sx, sz;
             uint16_t st = LD16(pl + 0x2506);
             if (st == 0x4000) {
+                g_evade_at = now;   // (art started: the action-path probes key off this)
                 float x = LDF(pl + 0x40), z = LDF(pl + 0x48);
                 if (!run++) {
                     sx = x, sz = z;
@@ -434,7 +436,6 @@ static void set_action(Cpu *c) {
 // so the OHOS build can be compared with the PC reference (which starts 4000:001 param 64 from a d-pad press).
 #define FN_DO_ACTION_P 0x4ab670u
 static uint64_t g_evade_ns;   // when an Absolute Evade last started (probe)
-static uint64_t g_evade_at;   // (same, for the action-path probes)
 static void emtrace_do_action(Cpu *c) {
     uint32_t st = c->r[1] & 0xffff, no = c->r[2] & 0xffff, param = c->r[3];
     uint64_t now = plat_now_ns();
@@ -459,16 +460,18 @@ static void emtrace_do_action(Cpu *c) {
     fnhook_call_original(c, FN_DO_ACTION_P);
 }
 
-// [ART-DIAG] f_4b6f68 is the action update: its 2nd argument picks the branch (r1 == 1 versus the L_4b7028 path),
-// and a restored r9 != 0 sends it to the "back to idle" tail regardless of the other checks.
-static void art_update(Cpu *c) {
-    uint32_t a0 = c->r[0], a1 = c->r[1], a2 = c->r[2], a3 = c->r[3];
-    bool art = a0 && !(a0 & 3) && LD16(a0 + 0x2506u) == 0x4000u;
-    fnhook_call_original(c, 0x4b6f68u);
-    if (art && g_evade_at && plat_now_ns() - g_evade_at < 400000000ull)
-        LOG("[ART-DIAG] 4b6f68 in a0 %x a1 %u a2 %u a3 %u -> act now %04x:%04x\n", a0, a1, a2, a3,
-            a0 && !(a0 & 3) ? (unsigned)LD16(a0 + 0x2506u) : 0u,
-            a0 && !(a0 & 3) ? (unsigned)LD16(a0 + 0x250au) : 0u);
+// [ART-DIAG] 0x4b6e94 calls the player's vtable+0x68c (0x4b6f68) indirectly, so fnhook cannot patch that call.
+// Its arguments are this function's r1..r3 and its object is r0 - reading them here gives the branch inputs.
+static void art_vt_call(Cpu *c) {
+    if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull) {
+        uint32_t ob = c->r[0], vt = ob && !(ob & 3) ? LD32(ob) : 0;
+        uint32_t slot = vt && !(vt & 3) ? LD32(vt + 0x68c) : 0;
+        LOG("[ART-DIAG] 4b6e94 obj %x a1 %u a2 %u a3 %u slot %x act %04x:%04x\n",
+            ob, c->r[1], c->r[2], c->r[3], slot,
+            ob && !(ob & 3) ? (unsigned)LD16(ob + 0x2506u) : 0u,
+            ob && !(ob & 3) ? (unsigned)LD16(ob + 0x250au) : 0u);
+    }
+    fnhook_call_original(c, 0x4b6e94u);
 }
 
 void emtrace_init(void) {
@@ -482,7 +485,7 @@ void emtrace_init(void) {
     // in the settings menu: always install the (cheap) frame hook and let the frame decide each pass.
     if ((!e || !*e || !(g_level = atoi(e))) && !g_zako && !g_art_full && !config_live_art_gauges_full()) return;
     fnhook_set(FN_FRAME, hle_register("emtrace:frame", frame));
-    fnhook_set(0x4b6f68u, hle_register("emtrace:art_update", art_update));
+    fnhook_set(0x4b6e94u, hle_register("emtrace:art_vt", art_vt_call));
     fnhook_set(FN_SET_ACTION, hle_register("emtrace:set_action", set_action));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0x271a40u, hle_register("emtrace:motion", motion));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0xb54640u, hle_register("emtrace:set_motion", set_motion));
