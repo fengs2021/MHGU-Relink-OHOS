@@ -490,8 +490,18 @@ static GuestFn dispatch_slow(Cpu *c, DEntry *dcache) {
                 // which register held the NULL: decode the blr/br at the return address (so the caller can be traced:
                 // x16/x17 point at a PLT slot, another register at an object's function table)
                 uint32_t ins = LD32(c->r[14] - 4);
-                LOG("[dispatch] NULL call: prev pc %x -> 0 (r0..r3 %x %x %x %x)\n",
-                    g_prev_pc, c->r[0], c->r[1], c->r[2], c->r[3]);
+                uint32_t pins = LD32(g_prev_pc - 4), pins2 = LD32(g_prev_pc - 8);
+                int prn = -1;
+                if ((pins & 0xFFFFFC1F) == 0xD63F0000 || (pins & 0xFFFFFC1F) == 0xD61F0000)
+                    prn = (int)((pins >> 5) & 0x1F);
+                const char *hn = NULL;
+                if (g_prev_pc >= HLE_BASE && g_prev_pc < HLE_BASE + HLE_SIZE) {
+                    int hi = (int)((g_prev_pc - HLE_BASE) / 16);
+                    if (hi >= 0 && hi < hle_count && hle_slots[hi].name) hn = hle_slots[hi].name;
+                }
+                LOG("[dispatch] NULL call: prev pc %x (%s%s%s) -> 0 (r0..r3 %x %x %x %x) ins[-4]=%08x reg=x%d\n",
+                    g_prev_pc, hn ? "HLE " : "", hn ? hn : "not an HLE slot", "",
+                    c->r[0], c->r[1], c->r[2], c->r[3], pins, prn);
                 int rn = -1;
                 if ((ins & 0xFFFFFC1F) == 0xD63F0000) rn = (int)((ins >> 5) & 0x1F);   // blr xN
                 else if ((ins & 0xFFFFFC1F) == 0xD61F0000) rn = (int)((ins >> 5) & 0x1F);   // br xN
