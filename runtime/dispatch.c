@@ -422,8 +422,10 @@ void dispatch_thread_done(Cpu *c) {  // (its thread has left the guest's code fo
 static uint32_t g_recent[32];
 static int g_recent_n;
 
+static uint32_t g_prev_pc;   // the last real dispatch target (diagnostic: who jumped to 0)
 static GuestFn dispatch_slow(Cpu *c, DEntry *dcache) {
     uint32_t pc = c->pc;
+    if (pc) g_prev_pc = pc;
     g_recent[g_recent_n & 31] = pc, g_recent_n++;
     if (pc >= HLE_BASE && pc < HLE_BASE + HLE_SIZE) {
         rt_unwind_point();
@@ -488,6 +490,8 @@ static GuestFn dispatch_slow(Cpu *c, DEntry *dcache) {
                 // which register held the NULL: decode the blr/br at the return address (so the caller can be traced:
                 // x16/x17 point at a PLT slot, another register at an object's function table)
                 uint32_t ins = LD32(c->r[14] - 4);
+                LOG("[dispatch] NULL call: prev pc %x -> 0 (r0..r3 %x %x %x %x)\n",
+                    g_prev_pc, c->r[0], c->r[1], c->r[2], c->r[3]);
                 int rn = -1;
                 if ((ins & 0xFFFFFC1F) == 0xD63F0000) rn = (int)((ins >> 5) & 0x1F);   // blr xN
                 else if ((ins & 0xFFFFFC1F) == 0xD61F0000) rn = (int)((ins >> 5) & 0x1F);   // br xN
