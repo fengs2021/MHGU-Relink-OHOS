@@ -197,6 +197,16 @@ static void frame(Cpu *c) {
                 run = 0;
             }
         }
+        if (pl) {   // the player's vtable slot the action update calls (vtable + 0x68c): the function that ends an action
+            static int vt_done;
+            if (!vt_done) {
+                uint32_t vt = LD32(pl);
+                if (vt >= 0x08000000u && vt < 0xF0000000u) {
+                    vt_done = 1;
+                    LOG("[ART-DIAG] player %x vtable %x slot+68c %x slot+2f8 %x\n", pl, vt, LD32(vt + 0x68c), LD32(vt + 0x2f8));
+                }
+            }
+        }
         if (pl && g_art_req >= 0 && g_art_req < 3) {
             ST32(pl + 0x143c, LD32(pl + 0x143c) | 1u << g_art_req);
             LOG("[cj] art %d asked for (gauge %u/%u)\n", g_art_req, LD16(pl + 0x2758 + 2 * g_art_req), LD16(pl + 0x275e + 2 * g_art_req));
