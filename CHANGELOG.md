@@ -312,3 +312,18 @@ All fixes verified via unified build script scripts/mhgu-build.sh: native-bridge
   gauges for testing (an art with an empty gauge is not started at all: the request rises, the art does not).
 - PAD-DIAG build flag tracing: every GameControllerKit button event and the dpad/trigger bits host_input hands the
   game, to pin down the OHOS-only art direction issue.
+
+## 0.4.1-ohos.4 (2026-12-11, OHOS game library build)
+
+- \`tools/build_game.py\` gains \`--ohos <SDK native dir>\`: the game library is then built for
+  aarch64-linux-ohos with the OHOS SDK's clang, its sysroot, and \`libmhgucore.so\` in NEEDED (the Android
+  build links a stub \`libmain.so\`). Without the flag the Android path is unchanged.
+- Why it matters: the Android build of \`libmhgugame.so\` depends on \`libmain.so\`/\`libm.so\`/\`libdl.so\`,
+  which HarmonyOS does not have, so the port crashed on start. The shipped library was an OHOS-target build
+  (clang 15.0.4, NEEDED \`libmhgucore.so\` + \`libc.so\`) and could not be reproduced from the tree before this.
+- docs/ohos-gamelib-build.zh.md: the recipe, the three features to verify (.comment, NEEDED, size), the
+  import-resolution check, and the crash case.
+- Absolute Evade still ends after one frame with a freshly built OHOS library of the same shape, so that
+  problem is not in the game library but in the core: ruled out there are the trigger (\`do 4000:0001
+  param 64 from 004ea670\`, as on PC), the direction parameter, the command table (\`no table (9999)\`), the
+  frame step (\`1.0000\`) and the library itself.

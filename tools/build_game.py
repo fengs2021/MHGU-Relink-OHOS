@@ -124,15 +124,24 @@ def main():
     ap.add_argument('--ndk', help='an Android NDK of your own')
     ap.add_argument('--jobs', type=int, default=os.cpu_count() or 4)
     ap.add_argument('--keep', action='store_true', help='keep the work folder')
+    ap.add_argument('--ohos', help='an OHOS SDK native dir (aarch64-linux-ohos); links libmhgucore instead of libmain')
     a = ap.parse_args()
 
     t0 = time.time()
     game = check_game(os.path.abspath(a.game))
     ensure_lz4()
-    ndk = find_ndk(a.ndk)
-    tag = host_tag()[1]
     exe = '.exe' if platform.system() == 'Windows' else ''
-    bin_dir = os.path.join(ndk, 'toolchains', 'llvm', 'prebuilt', tag, 'bin')
+    ohos = None
+    if a.ohos:
+        ohos = os.path.abspath(a.ohos)
+        bin_dir = os.path.join(ohos, 'llvm', 'bin')
+        sysroot = os.path.join(ohos, 'sysroot')
+        if not os.path.isdir(sysroot):
+            fail(f'no sysroot in {ohos}')
+    else:
+        ndk = find_ndk(a.ndk)
+        tag = host_tag()[1]
+        bin_dir = os.path.join(ndk, 'toolchains', 'llvm', 'prebuilt', tag, 'bin')
     clang = os.path.join(bin_dir, 'clang' + exe)
     strip = os.path.join(bin_dir, 'llvm-strip' + exe)
     if not os.path.isfile(clang):
@@ -162,13 +171,14 @@ def main():
     say(f'Step 2 of 3: compiling {len(sources)} files with {a.jobs} jobs (this is the long part)...')
     objs_dir = os.path.join(work, 'obj')
     os.makedirs(objs_dir)
-    target = f'--target=aarch64-linux-android{API}'
+    target = '--target=aarch64-linux-ohos' if ohos else f'--target=aarch64-linux-android{API}'
+    cflags = CFLAGS + (['--sysroot=' + sysroot] if ohos else [])   # (a copy: CFLAGS is module level)
     done = [0]
 
     def compile_one(i_src):
         i, src = i_src
         obj = os.path.join(objs_dir, f'{i}.o')
-        cmd = [clang, target] + CFLAGS + ['-I' + os.path.join(ROOT, 'runtime'), f'-DGAMELIB_ID="{gid}"', '-c', src, '-o', obj]
+        cmd = [clang, target] + cflags + ['-I' + os.path.join(ROOT, 'runtime'), f'-DGAMELIB_ID="{gid}"', '-c', src, '-o', obj]
         code, out = run(cmd)
         if code:
             raise RuntimeError(f'{src}:\n{out[-1500:]}')
@@ -184,20 +194,26 @@ def main():
             fail(f'the compiler failed on {e}')
 
     say('Step 3 of 3: linking...')
-    # (only for its name: the app's own libmain.so answers these calls on the phone)
-    stub_c = os.path.join(work, 'stub.c')
-    open(stub_c, 'w').close()
-    stub = os.path.join(work, 'libmain.so')
-    code, out = run([clang, target, '-shared', '-Wl,-soname,libmain.so', stub_c, '-o', stub])
-    if code:
-        fail('linking failed:\n' + out[-1500:])
     rsp = os.path.join(work, 'objs.rsp')
     with open(rsp, 'w') as f:
         f.write('\n'.join('"' + o.replace('\\', '/') + '"' for o in objs))
     lib = os.path.join(work, 'libmhgugame.so')
-    code, out = run([clang, target, '-shared', '-fPIC', '-Wl,-soname,libmhgugame.so', '-Wl,--build-id=sha1', '-Wl,--no-rosegment',
-                     '-Wl,--gc-sections', '-Wl,-z,max-page-size=16384', '-Wl,--allow-shlib-undefined', '-o', lib, '@' + rsp,
-                     '-L' + work, '-lmain', '-latomic', '-lm'])
+    link = [clang, target, '-shared', '-fPIC', '-Wl,-soname,libmhgugame.so', '-Wl,--build-id=sha1', '-Wl,--no-rosegment',
+            '-Wl,--gc-sections', '-Wl,-z,max-page-size=16384', '-Wl,--allow-shlib-undefined', '-o', lib, '@' + rsp]
+    if ohos:
+        # the runtime's core library is what answers the HLE calls on the phone: only its name goes in NEEDED
+        core_dir = os.environ.get('MHGU_CORE_DIR', '/root/build/mhgu-ohos')
+        link += ['-L' + core_dir, '-lmhgucore']
+    else:
+        # (only for its name: the app's own libmain.so answers these calls on the phone)
+        stub_c = os.path.join(work, 'stub.c')
+        open(stub_c, 'w').close()
+        stub = os.path.join(work, 'libmain.so')
+        code, out = run([clang, target, '-shared', '-Wl,-soname,libmain.so', stub_c, '-o', stub])
+        if code:
+            fail('linking failed:\n' + out[-1500:])
+        link += ['-L' + work, '-lmain', '-latomic', '-lm']
+    code, out = run(link)
     if code:
         fail('linking failed:\n' + out[-1500:])
     run([strip, '--strip-unneeded', lib])
