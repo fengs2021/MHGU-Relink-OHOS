@@ -169,6 +169,22 @@ static void frame(Cpu *c) {
         uint32_t pl = sp && slot < 4 ? LD32(sp + 0x1c + 4 * slot) : 0;
         if (pl && art)
             for (uint32_t n = 0; n < 3; n++) ST16(pl + 0x2758 + 2 * n, LD16(pl + 0x275e + 2 * n));
+        if (pl) {  // [ART-DIAG] an Absolute Evade in flight: where the hunter actually goes (PC reference: ~1000 units)
+            static int run;
+            static float sx, sz;
+            uint16_t st = LD16(pl + 0x2506);
+            if (st == 0x4000) {
+                float x = LDF(pl + 0x40), z = LDF(pl + 0x48);
+                if (!run++) sx = x, sz = z, LOG("[ART-DIAG] evade start %.0f %.0f\n", x, z);
+                else if (run % 10 == 1)
+                    LOG("[ART-DIAG] evade f%d pos %.0f %.0f moved %.0f\n", run, x, z, sqrtf((x-sx)*(x-sx)+(z-sz)*(z-sz)));
+            } else if (run) {
+                float x = LDF(pl + 0x40), z = LDF(pl + 0x48);
+                LOG("[ART-DIAG] evade end: %d frames, moved %.0f units (%.0f %.0f -> %.0f %.0f)\n", run,
+                    sqrtf((x-sx)*(x-sx)+(z-sz)*(z-sz)), sx, sz, x, z);
+                run = 0;
+            }
+        }
         if (pl && g_art_req >= 0 && g_art_req < 3) {
             ST32(pl + 0x143c, LD32(pl + 0x143c) | 1u << g_art_req);
             LOG("[cj] art %d asked for (gauge %u/%u)\n", g_art_req, LD16(pl + 0x2758 + 2 * g_art_req), LD16(pl + 0x275e + 2 * g_art_req));
