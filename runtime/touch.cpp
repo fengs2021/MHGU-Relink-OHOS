@@ -1898,7 +1898,10 @@ extern "C" bool touch_event(const SDL_Event *e) {
     if (f->kind == F_ARTS && tap && !f->done && f->part >= 0 && f->part < 3) {
         uint64_t buttons = weapon_art_buttons(f->part);
         if (buttons) {
-            pulse(s, buttons, 120 * MS, 0, false, true),
+            // Short: the d-pad bit selects the art AND carries its direction, but a bit still held after the art
+            // starts reads as "the player is walking that way" and ends the evade after one frame. ~2 frames is
+            // enough for the game's own button->request conversion to see it.
+            pulse(s, buttons, 30 * MS, 0, false, true),
                 s.art_row = f->ctl, s.art_flash = now + 250 * MS, tap_due();
         }
     }

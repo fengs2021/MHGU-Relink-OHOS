@@ -180,8 +180,8 @@ static void frame(Cpu *c) {
                     LOG("[ART-DIAG] evade f%d pos %.0f %.0f moved %.0f\n", run, x, z, sqrtf((x-sx)*(x-sx)+(z-sz)*(z-sz)));
             } else if (run) {
                 float x = LDF(pl + 0x40), z = LDF(pl + 0x48);
-                LOG("[ART-DIAG] evade end: %d frames, moved %.0f units (%.0f %.0f -> %.0f %.0f)\n", run,
-                    sqrtf((x-sx)*(x-sx)+(z-sz)*(z-sz)), sx, sz, x, z);
+                LOG("[ART-DIAG] evade end: %d frames, moved %.0f units (%.0f %.0f -> %.0f %.0f) -> now act %04x:%04x\n", run,
+                    sqrtf((x-sx)*(x-sx)+(z-sz)*(z-sz)), sx, sz, x, z, st, LD16(pl + 0x250a));
                 run = 0;
             }
         }
