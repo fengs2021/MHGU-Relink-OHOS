@@ -398,7 +398,9 @@ void emtrace_init(void) {
     g_zako = z ? (atoi(z) > 1 ? atoi(z) : 1) : 0;
     // MHGU_ART_FULL alone (or the setting) fills the Hunter Art gauges: it needs the frame hook, but no tracing.
     g_art_full = (a && *a) || config_live_art_gauges_full();
-    if ((!e || !*e || !(g_level = atoi(e))) && !g_zako && !g_art_full) return;
+    // The ArtGaugesFull setting may load after this init (config_load runs inside ui_init), and can be turned on later
+    // in the settings menu: always install the (cheap) frame hook and let the frame decide each pass.
+    if ((!e || !*e || !(g_level = atoi(e))) && !g_zako && !g_art_full && !config_live_art_gauges_full()) return;
     fnhook_set(FN_FRAME, hle_register("emtrace:frame", frame));
     fnhook_set(FN_SET_ACTION, hle_register("emtrace:set_action", set_action));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0x271a40u, hle_register("emtrace:motion", motion));
