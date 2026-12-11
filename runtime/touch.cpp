@@ -1060,6 +1060,24 @@ void cancel_art_input(State &s) {
     s.art_flash = 0;
 }
 extern "C" bool touch_art_taps_enabled(void) { return true; }  // (exec.c keeps collecting the arts panel pieces for this)
+#ifdef __OHOS__
+// An art started from the d-pad needs its button HELD, not pulsed: the game re-decides the hunter's action every frame
+// from the buttons, so a one-shot button ends the evade after a single frame (measured: PC starts 4000:0001 only with
+// a ~480 ms press). The game treats a real controller's d-pad properly, so an art tap presses the SDL virtual gamepad's
+// d-pad button instead of ORing an N-pad bit: same input path as a hardware controller on PC.
+extern "C" int core_gamepad(int action, int idx, int val);
+static int g_art_vpad_btn = -1;      // the SDL d-pad button currently held for an art (-1: none)
+static uint64_t g_art_vpad_until;    // when to let it go
+static void art_vpad_hold(int sdl_btn) {
+    if (sdl_btn == g_art_vpad_btn) return;
+    if (g_art_vpad_btn >= 0) core_gamepad(1, g_art_vpad_btn, 0);
+    g_art_vpad_btn = sdl_btn;
+    if (sdl_btn >= 0) core_gamepad(1, sdl_btn, 1);
+}
+static void art_vpad_tick(uint64_t now) {
+    if (g_art_vpad_btn >= 0 && now >= g_art_vpad_until) art_vpad_hold(-1);
+}
+#endif
 static float rr0(float rows[3][2], int i) { return rows[i][0]; }
 static float rr1(float rows[3][2], int i) { return rows[i][1]; }
 bool art_touch_begin(State &s, Finger &f, const Zones &z, float x, float y) {
@@ -1898,11 +1916,21 @@ extern "C" bool touch_event(const SDL_Event *e) {
     if (f->kind == F_ARTS && tap && !f->done && f->part >= 0 && f->part < 3) {
         uint64_t buttons = weapon_art_buttons(f->part);
         if (buttons) {
-            // Hold it as long as a player holds the button: the game keeps re-deciding the action every frame from
-            // the buttons, so an art whose trigger bit is already gone on the next frame is replaced by standing or
-            // walking. Measured on PC: a 30-frame (480 ms) d-pad press starts 4000:0001 and the evade runs; 8 frames
-            // does nothing. 500 ms reproduces the press a finger makes.
+#ifdef __OHOS__
+            // Hold the virtual gamepad's d-pad button for 500 ms (see art_vpad_hold): the game keeps deciding the
+            // hunter's action from the buttons every frame, so the button has to stay down for the evade to run.
+            {
+                int sdl = -1;
+                if (buttons & (1ull << BTN_UP)) sdl = 11;          // SDL_GAMEPAD_BUTTON_DPAD_UP
+                else if (buttons & (1ull << BTN_RIGHT)) sdl = 14;  // ... DPAD_RIGHT
+                else if (buttons & (1ull << BTN_DOWN)) sdl = 12;   // ... DPAD_DOWN
+                else if (buttons & (1ull << BTN_LEFT)) sdl = 13;   // ... DPAD_LEFT
+                if (sdl >= 0) art_vpad_hold(sdl), g_art_vpad_until = now + 500 * MS;
+                else pulse(s, buttons, 500 * MS, 0, false, true);
+            }
+#else
             pulse(s, buttons, 500 * MS, 0, false, true),
+#endif
                 s.art_row = f->ctl, s.art_flash = now + 250 * MS, tap_due();
         }
     }
@@ -2091,6 +2119,9 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
         return 0;
     }
     uint64_t touch_b = 0;
+#ifdef __OHOS__
+    art_vpad_tick(now);   // (let an art's virtual d-pad button go after its hold)
+#endif
     for (Pulse &p : s.pulse)
         if (p.until > now && now >= p.from) {
             touch_b |= p.buttons, *buttons |= p.buttons;
