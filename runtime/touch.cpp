@@ -1898,10 +1898,11 @@ extern "C" bool touch_event(const SDL_Event *e) {
     if (f->kind == F_ARTS && tap && !f->done && f->part >= 0 && f->part < 3) {
         uint64_t buttons = weapon_art_buttons(f->part);
         if (buttons) {
-            // Short: the d-pad bit selects the art AND carries its direction, but a bit still held after the art
-            // starts reads as "the player is walking that way" and ends the evade after one frame. ~2 frames is
-            // enough for the game's own button->request conversion to see it.
-            pulse(s, buttons, 30 * MS, 0, false, true),
+            // Hold it as long as a player holds the button: the game keeps re-deciding the action every frame from
+            // the buttons, so an art whose trigger bit is already gone on the next frame is replaced by standing or
+            // walking. Measured on PC: a 30-frame (480 ms) d-pad press starts 4000:0001 and the evade runs; 8 frames
+            // does nothing. 500 ms reproduces the press a finger makes.
+            pulse(s, buttons, 500 * MS, 0, false, true),
                 s.art_row = f->ctl, s.art_flash = now + 250 * MS, tap_due();
         }
     }
