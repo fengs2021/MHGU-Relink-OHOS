@@ -97,10 +97,11 @@ extra=$(comm -13 "$BASELINE" /tmp/u-now-sorted.txt | wc -l)
 [ "$extra" = 0 ] || { echo "new undefined vs baseline:"; comm -13 "$BASELINE" /tmp/u-now-sorted.txt | head -20; fail "undefined beyond baseline"; }
 echo "  undefined vs baseline: 0 new"
 for s in "${EXPECT[@]}"; do
-  strings -a "$OUT/libmhgucore.so" | grep -q -- "$s" || fail "core missing expected marker: $s"
+  # no grep -q here: with pipefail, -q's early exit SIGPIPE-kills strings and the pipeline fails on a match
+  strings -a "$OUT/libmhgucore.so" | grep -- "$s" > /dev/null || fail "core missing expected marker: $s"
 done
 for s in "${ABSENT[@]}"; do
-  strings -a "$OUT/libmhgucore.so" | grep -q -- "$s" && fail "core still has removed marker: $s"
+  strings -a "$OUT/libmhgucore.so" | grep -- "$s" > /dev/null && fail "core still has removed marker: $s"
 done
 echo "  markers verified"
 
