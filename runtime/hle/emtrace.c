@@ -449,6 +449,15 @@ static void emtrace_do_action(Cpu *c) {
             ok ? (unsigned)(LD32(pl + 0x143cu) & 7u) : 0u, ok ? (unsigned)LD32(pl + 0x13f4u) : 0u,
             sys ? (double)LDF(sys + 0x68) : -1.0, c->r[14]);
         g_evade_ns = now, g_evade_at = now;
+        {   // EXPERIMENT: the art is dropped one frame later because f_47c7ec(mode 0) tests a byte that is 14 here
+            // and wants 4..6. Force it and see whether the evade then plays out (or vice versa: revert to prove it).
+            uint32_t pd = LD32(pl + 0x13c4u);
+            if (pd && !(pd & 3)) {
+                uint32_t before = LD8(pd + 0x4d4u);
+                ST8(pd + 0x4d4u, 5);
+                LOG("[ART-DIAG] FORCE byte[+4d4] %u -> 5 (ptr %x)\n", before, pd);
+            }
+        }
 
     } else if (g_evade_ns && now - g_evade_ns < 2000000000ull) {
         // whatever replaces the evade right after it: this is the action that cut it short
