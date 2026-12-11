@@ -30,6 +30,7 @@ static SDL_AtomicInt voice_mode, voice_noise, voice_mic = {100}, voice_level = {
 static SDL_AtomicInt live_fps, live_fov, live_mouse, live_draw = {0x3f800000}, live_fxaa = {1}, live_msaa = {1},
                      live_vsync = {1}, live_face, live_menu_confirm, live_background = {1}, live_combo, live_chat_key, live_pause_key = {SDL_SCANCODE_PAUSE},
                      live_fxaa_mode, live_smooth, live_discord, live_discord_hunter, live_share_urgent, live_share_deviant, live_binds[BINDS][BIND_KEYS],
+                     live_art_gauges_full,
                      live_touch, live_touch_profile, live_touch_hud, live_touch_auto_r, live_touch_show[TB_COUNT],
                      live_touch_combo[TOUCH_LAYOUT_PROFILES][TOUCH_COMBOS], live_touch_combo_pad[TOUCH_LAYOUT_PROFILES][TOUCH_COMBOS],
                      live_touch_cam, live_touch_opacity, live_lock_on = {1}, live_persistent_lock_on,
@@ -100,6 +101,7 @@ static void publish_live(const Config *c, bool all) {
     if (all || c->prompt_icons != saved.prompt_icons) SDL_SetAtomicInt(&live_prompt_icons, c->prompt_icons);
     if (all || c->menu_confirm != saved.menu_confirm) SDL_SetAtomicInt(&live_menu_confirm, c->menu_confirm);
     if (all || c->background_input != saved.background_input) SDL_SetAtomicInt(&live_background, c->background_input);
+    if (all || c->art_gauges_full != saved.art_gauges_full) SDL_SetAtomicInt(&live_art_gauges_full, c->art_gauges_full);
     if (all || c->combo_window != saved.combo_window) SDL_SetAtomicInt(&live_combo, c->combo_window);
     if (all || strcmp(c->chat_key, saved.chat_key))
         SDL_SetAtomicInt(&live_chat_key, *c->chat_key ? (int)SDL_GetScancodeFromName(c->chat_key) : 0);
@@ -269,6 +271,7 @@ int config_live_stick_deadzone(int stick) { return SDL_GetAtomicInt(&live_stick_
 int config_live_kbm_prompts(void) { return SDL_GetAtomicInt(&live_kbm_prompts); }
 int config_live_prompt_icons(void) { return SDL_GetAtomicInt(&live_prompt_icons); }
 int config_live_background_input(void) { return SDL_GetAtomicInt(&live_background); }
+int config_live_art_gauges_full(void) { return SDL_GetAtomicInt(&live_art_gauges_full); }
 // [Dual Screen] (nvn/vulkan/second_display*.c): kept here so the settings menu needs nothing of the renderer
 static SDL_AtomicInt second_display_there, second_display_changed;
 int config_second_display_available(void) { return SDL_GetAtomicInt(&second_display_there); }

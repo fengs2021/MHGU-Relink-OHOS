@@ -155,6 +155,7 @@ typedef struct {
     int compat_mode;          // [Graphics] CompatibilityMode: optional GPU features left off for drivers that crash on
                               // them (nvn/vulkan/device.c vk_compat; restart)
     int no_write_watch;       // [Graphics] NoWriteWatch: no page write tracking: the renderer hashes texture and buffer
+    int art_gauges_full;       // [Actions] ArtGaugesFull: keep the three Hunter Art gauges full (testing the arts)
                               // contents instead of trusting a dirty-page list (platform/ohos.c; restart). On on
                               // HarmonyOS: with the tracking on, a movie's frames fault every 16 KB and the process
                               // died there silently twice (docs/upstream-sync-0.22.0.zh.md section 12)
@@ -348,6 +349,7 @@ int config_live_kbm_prompts(void);  // [Controls] KeyboardPrompts (any thread)
 int config_live_prompt_icons(void);  // [Controls] PromptIcons (any thread)
 int config_live_menu_confirm(void);
 int config_live_background_input(void);
+int config_live_art_gauges_full(void);  // [Actions] ArtGaugesFull (any thread)
 // [Dual Screen]: is there a display for the bottom screen (the backend tells, nvn/vulkan/second_display*.c; the settings
 // menu greys the row out without one), and SecondDisplay / its options changed in g_config (the settings menu's Save):
 // the UI thread applies it at its next turn (second_display_tick). Any thread.

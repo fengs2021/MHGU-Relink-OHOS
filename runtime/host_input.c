@@ -1507,6 +1507,18 @@ void host_input_update(void) {
         };
         for (unsigned i = 0; i < sizeof pad_buttons / sizeof *pad_buttons; i++)
             if (!(taken >> pad_buttons[i].sdl & 1) && SDL_GetGamepadButton(pad, pad_buttons[i].sdl)) b |= B(pad_buttons[i].btn);
+        // [PAD-DIAG] what the pad gives us, and what we hand the game (the dpad bits decide an art's direction)
+        {
+            static uint64_t last_pad_bits;
+            uint64_t dpad = b & (B(BTN_UP) | B(BTN_DOWN) | B(BTN_LEFT) | B(BTN_RIGHT));
+            uint64_t trig_bits = b & (B(BTN_ZL) | B(BTN_ZR));
+            if (dpad != (last_pad_bits & (B(BTN_UP) | B(BTN_DOWN) | B(BTN_LEFT) | B(BTN_RIGHT))) ||
+                trig_bits != (last_pad_bits & (B(BTN_ZL) | B(BTN_ZR)))) {
+                fprintf(stderr, "[PAD-DIAG] host sees dpad=%llx zlzr=%llx (game word %llx)\n",
+                        (unsigned long long)dpad, (unsigned long long)trig_bits, (unsigned long long)b);
+            }
+            last_pad_bits = b;
+        }
         // face buttons: SDL names them by position (south, east, west, north). Settings FaceButtons: Position = the
         // Switch layout; Label = the letter on the button (PlayStation symbols as an Xbox pad's letters at that place)
         static const SDL_GamepadButton face[4] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST,

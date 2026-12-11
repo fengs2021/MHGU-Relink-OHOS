@@ -53,6 +53,16 @@ static void on_button(const struct GamePad_ButtonEvent *e, int sdl_btn, int trig
     GamePad_Button_ActionType act = UP;
     if (!e || !p_action || p_action(e, &act) != GAME_CONTROLLER_SUCCESS) return;
     int down = (act == DOWN);
+    // [PAD-DIAG] every button event the Kit delivers (which one, down/up)
+    static int prev_state[64];
+    int key = trigger_axis >= 0 ? 64 + trigger_axis : sdl_btn;
+    if (key >= 0 && key < 128) {
+        int st = down ? 1 : 0;
+        if (prev_state[key] != st) {
+            prev_state[key] = st;
+            fprintf(stderr, "[PAD-DIAG] kit button %d %s (sdl %d trig_axis %d)\n", key, down ? "down" : "up", sdl_btn, trigger_axis);
+        }
+    }
     if (trigger_axis >= 0) {
         if (trigger_axis == 4) g_zl_digital = true;
         if (trigger_axis == 5) g_zr_digital = true;
