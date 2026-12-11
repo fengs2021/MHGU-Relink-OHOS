@@ -300,3 +300,15 @@ Dead code / stale residues (5):
 - config.h: touch_hud comment dropped deleted six-slot item bar note.
 
 All fixes verified via unified build script scripts/mhgu-build.sh: native-bridge recompiled, undefined vs baseline 0 new, compile clean.
+
+
+## 0.4.1-ohos.3 (2026-12-11, gamepad bridge simplified)
+
+- ohos_gamepad.cpp: the AxisInputMonitor now handles only the two thumbsticks. ZL/ZR and every d-pad direction are
+  delivered by their ButtonInputMonitors (one DOWN/UP event each), which removed the dual-writer conflict that
+  latched the triggers after the first press, the g_zl_digital/g_zr_digital workaround, and the dpad axis case.
+  194 -> 174 lines.
+- ArtGaugesFull setting ([Controls], Forge panel) and standalone MHGU_ART_FULL env: fills the three Hunter Art
+  gauges for testing (an art with an empty gauge is not started at all: the request rises, the art does not).
+- PAD-DIAG build flag tracing: every GameControllerKit button event and the dpad/trigger bits host_input hands the
+  game, to pin down the OHOS-only art direction issue.
