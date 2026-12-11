@@ -1059,13 +1059,27 @@ void cancel_art_input(State &s) {
     for (Pulse &p : s.pulse) if (p.art) p = {};
     s.art_flash = 0;
 }
+extern "C" bool touch_art_taps_enabled(void) { return true; }  // (exec.c keeps collecting the arts panel pieces for this)
+static float rr0(float rows[3][2], int i) { return rows[i][0]; }
+static float rr1(float rows[3][2], int i) { return rows[i][1]; }
 bool art_touch_begin(State &s, Finger &f, const Zones &z, float x, float y) {
-    (void)s; (void)f; (void)z; (void)x; (void)y;
-    // Touch-tap Hunter Art triggering is disabled: the zone rectangle computed from the game's HUD piece does not
-    // line up with the drawn icons (HUDSize/aspect skew), and an over-wide fallback made a large part of the left
-    // screen fire arts by mistake. Hunter Arts now trigger only through the game's native ControlType buttons
-    // (hardware gamepad / keyboard), which the game itself handles. No synthetic button pulse is injected here.
-    return false;
+    if (!art_touch_enabled(s, z)) return false;
+    Rect r = zone_rect(z, TZ_ARTS, s.w, s.h);
+    if (!r.in(x, y)) return false;
+    float rows[3][2], best = 1e30f;
+    int slots[3], nr = arts_rows(z, s.w, s.h, rows, slots), row = -1;
+    for (int i = 0; i < nr; i++) {
+        float d = y < rows[i][0] ? rows[i][0] - y : y > rows[i][1] ? y - rows[i][1] : 0;
+        if (d < best) best = d, row = i;
+    }
+    if (row < 0) return false;
+    f.kind = F_ARTS, f.ctl = row, f.part = slots[row];
+    static uint64_t last;
+    if (SDL_GetTicksNS() - last > 1000000000ull) { last = SDL_GetTicksNS();
+        fprintf(stderr, "[ART-DIAG] tap hit: rect %.2f,%.2f..%.2f,%.2f rows %.2f-%.2f %.2f-%.2f %.2f-%.2f slots %d,%d,%d\n",
+                r.x0 / s.w, r.y0 / s.h, r.x1 / s.w, r.y1 / s.h,
+                rr0(rows,0), rr1(rows,0), rr0(rows,1), rr1(rows,1), rr0(rows,2), rr1(rows,2), slots[0], slots[1], slots[2]); }
+    return true;
 }
 std::atomic<bool> g_lock_follow;  // (touch_lock_buttons -> the hunt camera: follow the monster now)
 std::atomic<bool> g_lock_shots;   // (the lock-on is on, in a hunt: hle/mousecam.c turns a bow's or a gun's shots)
@@ -1638,6 +1652,17 @@ extern "C" bool touch_event(const SDL_Event *e) {
     validate_bow_drag(s);
     Zones z = zones();
     if (!art_touch_enabled(s, z)) cancel_art_input(s);
+    if (e->type == SDL_EVENT_FINGER_DOWN) {  // [ART-DIAG] where the arts panel thinks it is vs where the finger landed
+        static uint64_t diag_ns;
+        if (now - diag_ns > 500000000ull) {
+            diag_ns = now;
+            Rect r = zone_rect(z, TZ_ARTS, s.w, s.h);
+            fprintf(stderr, "[ART-DIAG] down x=%.2f y=%.2f | arts rect %.2f,%.2f..%.2f,%.2f in=%d (win %.0fx%.0f pic %.0fx%.0f aspect %.3f)
+",
+                    e->tfinger.x, e->tfinger.y, r.x0/s.w, r.y0/s.h, r.x1/s.w, r.y1/s.h, (int)r.in(x,y),
+                    s.w, s.h, (r.x1-r.x0), (r.y1-r.y0), g_render_aspect);
+        }
+    }
     if (s.edit && !overlay_menu_open()) { edit_event(s, e, x, y); return true; }
     if (overlay_menu_open()) release_dpad(s), cancel_button_camera(s);
     if (overlay_menu_open() || s.menu || (!g_visible && !s.auto_wait)) cancel_item_gestures(s);
