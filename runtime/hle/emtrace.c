@@ -382,13 +382,27 @@ static void set_motion(Cpu *c) {
 }
 
 static void set_action(Cpu *c) {
-    if (large(c->r[0]))
+    if (g_level && large(c->r[0]))   // (only with MHGU_EMTRACE: the hook also carries the ArtGaugesFull gauge fill, which must not log)
         LOG("[em] %08x set action %u:%u mode %u (was %08x) lr %08x\n", c->r[0], c->r[1] & 0xff, c->r[2] & 0xff, c->r[3],
             LD32(c->r[0] + EN_ACTION), c->r[14]);
     else if (g_zako && zako(c->r[0]))
         LOG("[ems] %08x set action %u:%u mode %u (was %08x) d %.0f lr %08x\n", c->r[0], c->r[1] & 0xff, c->r[2] & 0xff, c->r[3],
             LD32(c->r[0] + EN_ACTION), slot0_dist(LD32(c->r[0] + EN_INFO)), c->r[14]);
     fnhook_call_original(c, FN_SET_ACTION);
+}
+
+// [ART-DIAG] a player action start (f_4ab670): log the Absolute Evade / art actions with their direction parameter,
+// so the OHOS build can be compared with the PC reference (which starts 4000:001 param 64 from a d-pad press).
+#define FN_DO_ACTION_P 0x4ab670u
+static void emtrace_do_action(Cpu *c) {
+    uint32_t st = c->r[1] & 0xffff, no = c->r[2] & 0xffff, param = c->r[3];
+    if (st == 0x4000 || st == 0x0200 || st == 0x0010) {
+        uint32_t pl = c->r[0];
+        bool ok = pl >= 0x08000000u && pl < 0xF0000000u && !(pl & 3);
+        LOG("[ART-DIAG] do %04x:%04x param %u | pl req %x held %08x\n", st, no, param,
+            ok ? (unsigned)(LD32(pl + 0x143cu) & 7u) : 0u, ok ? (unsigned)LD32(pl + 0x13f4u) : 0u);
+    }
+    fnhook_call_original(c, FN_DO_ACTION_P);
 }
 
 void emtrace_init(void) {
@@ -402,6 +416,7 @@ void emtrace_init(void) {
     // in the settings menu: always install the (cheap) frame hook and let the frame decide each pass.
     if ((!e || !*e || !(g_level = atoi(e))) && !g_zako && !g_art_full && !config_live_art_gauges_full()) return;
     fnhook_set(FN_FRAME, hle_register("emtrace:frame", frame));
+    fnhook_set(FN_DO_ACTION_P, hle_register("emtrace:do_action", emtrace_do_action));
     fnhook_set(FN_SET_ACTION, hle_register("emtrace:set_action", set_action));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0x271a40u, hle_register("emtrace:motion", motion));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0xb54640u, hle_register("emtrace:set_motion", set_motion));
