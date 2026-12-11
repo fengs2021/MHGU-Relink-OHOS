@@ -449,15 +449,7 @@ static void emtrace_do_action(Cpu *c) {
             ok ? (unsigned)(LD32(pl + 0x143cu) & 7u) : 0u, ok ? (unsigned)LD32(pl + 0x13f4u) : 0u,
             sys ? (double)LDF(sys + 0x68) : -1.0, c->r[14]);
         g_evade_ns = now, g_evade_at = now;
-        {   // EXPERIMENT: the art is dropped one frame later because f_47c7ec(mode 0) tests a byte that is 14 here
-            // and wants 4..6. Force it and see whether the evade then plays out (or vice versa: revert to prove it).
-            uint32_t pd = LD32(pl + 0x13c4u);
-            if (pd && !(pd & 3)) {
-                uint32_t before = LD8(pd + 0x4d4u);
-                ST8(pd + 0x4d4u, 5);
-                LOG("[ART-DIAG] FORCE byte[+4d4] %u -> 5 (ptr %x)\n", before, pd);
-            }
-        }
+
 
     } else if (g_evade_ns && now - g_evade_ns < 2000000000ull) {
         // whatever replaces the evade right after it: this is the action that cut it short
@@ -466,54 +458,6 @@ static void emtrace_do_action(Cpu *c) {
     }
     fnhook_call_original(c, FN_DO_ACTION_P);
 }
-
-// [ART-DIAG] the two functions in the action-update path: 0x4b6e94 calls the player's vtable+0x68c, and 0x4831e0
-// ("set") asks the game to start the default action. Logging both shows whether the slot really is the getter we
-// found statically, and who asks for the idle action right after an art starts.
-static void art_vt_call(Cpu *c) {
-    if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull) {   // (before the call: r[0] is the object)
-        uint32_t ob = c->r[0], vt = ob && !(ob & 3) ? LD32(ob) : 0;
-        LOG("[ART-DIAG] 4b6e94 obj %x vtable %x slot+68c %x\n", ob, vt, vt && !(vt & 3) ? LD32(vt + 0x68c) : 0);
-    }
-    fnhook_call_original(c, 0x4b6e94u);
-}
-static void art_set_call(Cpu *c) {
-    if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull)
-        LOG("[ART-DIAG] 4831e0 set: pl %x lr %x act %04x:%04x\n", c->r[0], c->r[14],
-            c->r[0] && !(c->r[0] & 3) ? (unsigned)LD16(c->r[0] + 0x2506) : 0u,
-            c->r[0] && !(c->r[0] & 3) ? (unsigned)LD16(c->r[0] + 0x250a) : 0u);
-    fnhook_call_original(c, 0x4831e0u);
-}
-
-// [ART-DIAG] f_4b6f68 decides whether an action survives: it calls five checks in a row and drops the action
-// (set back to 0001:0000) as soon as one of them does not return 1. Log each one's result so the failing step shows.
-static void chk(const char *what, Cpu *c, uint32_t fn, int *seen) {
-    uint32_t pl = c->r[0];
-    fnhook_call_original(c, fn);
-    // the first of each check after an art started: that is the pass that decides whether the art survives
-    if (!*seen && g_evade_at && plat_now_ns() - g_evade_at < 400000000ull) {
-        *seen = 1;
-        LOG("[ART-DIAG] check %s -> %u | act now %04x:%04x\n", what, (unsigned)c->r[0],
-            pl && !(pl & 3) ? (unsigned)LD16(pl + 0x2506) : 0u, pl && !(pl & 3) ? (unsigned)LD16(pl + 0x250a) : 0u);
-    }
-    if (g_evade_at && plat_now_ns() - g_evade_at > 400000000ull) *seen = 0;   // (re-arm for the next art)
-}
-static int seen_47bcd0;
-static void chk_47bcd0(Cpu *c) { chk("47bcd0", c, 0x47bcd0u, &seen_47bcd0); }
-static int seen_47c7ec;
-static void chk_47c7ec(Cpu *c) {
-    uint32_t pl = c->r[0], mode = c->r[1], ptr = 0, byte = 0;
-    bool art = pl && !(pl & 3) && LD16(pl + 0x2506) == 0x4000;
-    if (pl && !(pl & 3)) { ptr = LD32(pl + 0x13c4u); if (ptr && !(ptr & 3)) byte = LD8(ptr + 0x4d4u); }
-    fnhook_call_original(c, 0x47c7ecu);
-    uint32_t ret = c->r[0];   // (after the call: the result)
-    if (mode == 0 && art)
-        LOG("[ART-DIAG] 47c7ec(mode0,act4000) pl %x ptr %x byte[+4d4] %u -> ret %u\n", pl, ptr, byte, ret);
-}
-static int seen_4a1bc0;
-static void chk_4a1bc0(Cpu *c) { chk("4a1bc0", c, 0x4a1bc0u, &seen_4a1bc0); }
-static int seen_485e2c;
-static void chk_485e2c(Cpu *c) { chk("485e2c", c, 0x485e2cu, &seen_485e2c); }
 
 void emtrace_init(void) {
     const char *e = getenv("MHGU_EMTRACE");
@@ -526,14 +470,7 @@ void emtrace_init(void) {
     // in the settings menu: always install the (cheap) frame hook and let the frame decide each pass.
     if ((!e || !*e || !(g_level = atoi(e))) && !g_zako && !g_art_full && !config_live_art_gauges_full()) return;
     fnhook_set(FN_FRAME, hle_register("emtrace:frame", frame));
-    fnhook_set(FN_DO_ACTION_P, hle_register("emtrace:do_action", emtrace_do_action));
     fnhook_set(FN_SET_ACTION, hle_register("emtrace:set_action", set_action));
-    fnhook_set(0x4b6e94u, hle_register("emtrace:art_vt", art_vt_call));
-    fnhook_set(0x47bcd0u, hle_register("emtrace:chk47bcd0", chk_47bcd0));
-    fnhook_set(0x47c7ecu, hle_register("emtrace:chk47c7ec", chk_47c7ec));
-    fnhook_set(0x4a1bc0u, hle_register("emtrace:chk4a1bc0", chk_4a1bc0));
-    fnhook_set(0x485e2cu, hle_register("emtrace:chk485e2c", chk_485e2c));
-    fnhook_set(0x4831e0u, hle_register("emtrace:art_set", art_set_call));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0x271a40u, hle_register("emtrace:motion", motion));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0xb54640u, hle_register("emtrace:set_motion", set_motion));
     if (g_zako) fnhook_set(FN_HATE_RATE, hle_register("emtrace:hate_rate", hate_rate));
