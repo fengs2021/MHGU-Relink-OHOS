@@ -1237,5 +1237,9 @@ uint32_t act_view(int view, uint32_t ew, uint64_t active, bool dash_zr) {
         if (!(active >> i & 1) || !applies(view, i, active)) continue;
         on |= base == ACT_VIEW_MB1 ? scoped_bits(i, bits, st, active) : bits;
     }
-    return (ew & ~managed) | on;
+    // The d-pad direction bits (0x10 Up / 0x20 Right / 0x40 Down / 0x80 Left, INPUTS-MASTER B.1) always pass through:
+    // the game reads them directly, and an Absolute Evade started by a d-pad direction takes its direction from that
+    // same bit in this word. Stripping them when the Cross action is not "active" left the art starting with no
+    // direction at all. When a Cross action is active its bits are the same ones, so the OR changes nothing then.
+    return (ew & ~managed) | on | (ew & 0xF0u);
 }
