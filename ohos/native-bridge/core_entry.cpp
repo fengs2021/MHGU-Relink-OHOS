@@ -371,6 +371,7 @@ extern "C" int core_start(const char *files, const char *game, const char *confi
             setenv("MHGU_EMTRACE", "1", 1);
             setenv("MHGU_CJTRACE", "1", 1);
             setenv("MHGU_ART_FULL", "1", 1);
+            setenv("MHGU_AUTO_ART", "1", 1);
             LOG("test mode: control=%s", ctl);
         }
     }

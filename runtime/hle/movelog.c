@@ -38,6 +38,11 @@ void movelog_snap(int updates) {
 }
 
 static volatile int g_req;  // plact / plsweep from the control file
+// Test mode (core_entry sets MHGU_AUTO_ART with the control.txt test switch): fire the Absolute Evade on a timer,
+// so the action can be exercised overnight without anyone at the controls.
+static volatile int g_auto_art;
+static uint64_t g_auto_ns;
+static int g_auto_seen;
 static uint32_t g_req_st, g_req_no, g_req_param;
 static volatile int g_sweep;
 static uint32_t g_sweep_st, g_sweep_next, g_sweep_last, g_sweep_cur = ~0u;
@@ -112,6 +117,15 @@ static void pl_input(Cpu *c) {
         LOG("[moves] plact %08x %04x:%03u param %u\n", pl, g_req_st, g_req_no, g_req_param);
         start_action(c, pl, g_req_st, g_req_no, g_req_param);
     }
+    if (__atomic_load_n(&g_auto_art, __ATOMIC_ACQUIRE)) {
+        uint64_t t = plat_now_ns();
+        uint16_t st = LD16(pl + PL_ACT_ST), no = LD16(pl + PL_ACT_NO);
+        if (t - g_auto_ns > 30000000000ull) {
+            g_auto_ns = t;
+            LOG("[AUTO] evade trigger #%d (act %04x:%03u)\n", ++g_auto_seen, st, no);
+            start_action(c, pl, 0x4000u, 1u, 64u);
+        }
+    }
     fnhook_call_original(c, FN_PL_INPUT);
 }
 
@@ -158,6 +172,7 @@ void movelog_init(void) {
     fnhook_set(FN_SET_ACTION, hle_register("movelog:set_action", set_action));
     fnhook_set(FN_DO_ACTION, hle_register("movelog:do_action", do_action));
     fnhook_set(FN_PL_INPUT, hle_register("movelog:pl_input", pl_input));
+    if (getenv("MHGU_AUTO_ART")) __atomic_store_n(&g_auto_art, 1, __ATOMIC_RELEASE);
     const char *snap = getenv("MHGU_PLSNAP");
     if (snap && *snap && !(g_snap = fopen(snap, "ab"))) LOG("[moves] can't open %s\n", snap);
     LOG("[moves] logging command table changes\n");
