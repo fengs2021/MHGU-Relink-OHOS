@@ -492,7 +492,14 @@ static void chk(const char *what, Cpu *c, uint32_t fn, int *seen) {
 static int seen_47bcd0;
 static void chk_47bcd0(Cpu *c) { chk("47bcd0", c, 0x47bcd0u, &seen_47bcd0); }
 static int seen_47c7ec;
-static void chk_47c7ec(Cpu *c) { chk("47c7ec", c, 0x47c7ecu, &seen_47c7ec); }
+static void chk_47c7ec(Cpu *c) {
+    uint32_t pl = c->r[0], mode = c->r[1];
+    uint32_t ptr = 0, byte = 0;
+    if (pl && !(pl & 3)) { ptr = LD32(pl + 0x13c4u); if (ptr && !(ptr & 3)) byte = LD8(ptr + 0x4d4u); }
+    chk("47c7ec", c, 0x47c7ecu, &seen_47c7ec);
+    if (g_evade_at && plat_now_ns() - g_evade_at < 400000000ull)
+        LOG("[ART-DIAG] 47c7ec args pl %x mode %u -> ptr %x byte[+4d4] %u (needs 4..6)\n", pl, mode, ptr, byte);
+}
 static int seen_4a1bc0;
 static void chk_4a1bc0(Cpu *c) { chk("4a1bc0", c, 0x4a1bc0u, &seen_4a1bc0); }
 static int seen_485e2c;
