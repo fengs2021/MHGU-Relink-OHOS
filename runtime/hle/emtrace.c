@@ -464,77 +464,23 @@ static void emtrace_do_action(Cpu *c) {
 // [ART-DIAG] 0x4b6e94 calls the player's vtable+0x68c (0x4b6f68) indirectly, so fnhook cannot patch that call.
 // Its arguments are this function's r1..r3 and its object is r0 - reading them here gives the branch inputs.
 static void art_vt_call(Cpu *c) {
-    // Two conditions gate the art in f_4b6f68, checked in series: r9 (reloaded from this function's sp-0x10, a slot
-    // never written here - uninitialised stack, non-zero on this port) and then f_47c7ec's result, which tests
-    // [data+0x4d4] against 4..6 and is 14 here. A non-zero r9 short-circuits the series, so both must be fixed.
-    ST32(c->r[13] - 0x10u, 0);
-    {
-        uint32_t pl = c->r[0];
-        if (pl && !(pl & 3)) {
-            uint32_t pd = LD32(pl + 0x13c4u);
-            if (pd && !(pd & 3) && LD8(pd + 0x4d4u) != 5) {
-                uint32_t before = LD8(pd + 0x4d4u);
-                ST8(pd + 0x4d4u, 5);
-                LOG("[ART-DIAG] FORCE byte[+4d4] %u -> 5 (data %x)\n", before, pd);
-            }
-            // third gate: f_485e2c(pl, 0x3f) reads logical key 63 from the key bitmap (u32[4] at +0x1414) and the
-            // update only continues while it is down. Set it for the duration of the art.
-            uint32_t k = LD32(pl + 0x1418u);
-            if (!(k & 0x80000000u)) {
-                ST32(pl + 0x1418u, k | 0x80000000u);
-                LOG("[ART-DIAG] FORCE key63 %x -> %x\n", k, k | 0x80000000u);
-            }
-        }
-    }
     if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull) {
         uint32_t ob = c->r[0], vt = ob && !(ob & 3) ? LD32(ob) : 0;
         uint32_t slot = vt && !(vt & 3) ? LD32(vt + 0x68c) : 0;
-        // a1 = 0 sends f_4b6f68 straight to its "action finished" branch; log who asked for that (lr) and the
-        // stack words that function later reloads (its r9 decides whether the other checks are even consulted).
-        uint32_t sp = c->r[13];
-        LOG("[ART-DIAG] 4b6e94 obj %x a1 %u a2 %u a3 %u slot %x act %04x:%04x lr %x sp[%x %x %x %x]\n",
+        LOG("[ART-DIAG] 4b6e94 obj %x a1 %u a2 %u a3 %u slot %x act %04x:%04x\n",
             ob, c->r[1], c->r[2], c->r[3], slot,
             ob && !(ob & 3) ? (unsigned)LD16(ob + 0x2506u) : 0u,
-            ob && !(ob & 3) ? (unsigned)LD16(ob + 0x250au) : 0u, c->r[14],
-            LD32(sp + 0x08u), LD32(sp + 0x0cu), LD32(sp + 0x10u), LD32(sp + 0x14u));
+            ob && !(ob & 3) ? (unsigned)LD16(ob + 0x250au) : 0u);
     }
     fnhook_call_original(c, 0x4b6e94u);
 }
 
-// [ART-DIAG] the action update reads its "this action is still running" flag from pl+0x2505 and passes it as a1;
-// 0 sends f_4b6f68 into its finished branch, which sets the hunter back to 0001:0000 one frame in.
-static void evade_flag(Cpu *c) {
-    if ((c->r[1] & 0xffff) == 0x4000) {   // (an art just started: set the flag so the update keeps it)
-        uint32_t pl = c->r[0];
-        if (pl && !(pl & 3)) {
-            uint32_t before = LD8(pl + 0x2505u);
-            ST8(pl + 0x2505u, 1);
-            LOG("[ART-DIAG] FORCE +2505 %u -> 1 (pl %x)\n", before, pl);
-        }
-    }
-    fnhook_call_original(c, FN_DO_ACTION_P);
-}
-
-// [ART-DIAG] the outcome of the check series: f_4b6f68 ends in a tail call to f_4831e0 ("set") with the action it
-// wants next. (1, 0x2d, 1) is the branch where the art continues; (1, 0, ...) is "back to idle".
+// [ART-DIAG] read-only: the action the update chain asks "set" to switch to.
 static void art_set_out(Cpu *c) {
     if (g_evade_at && plat_now_ns() - g_evade_at < 900000000ull)
         LOG("[ART-DIAG] set called: pl %x st %u no %u param %u (from %x)\n",
             c->r[0], c->r[1] & 0xffffu, c->r[2] & 0xffffu, c->r[3] & 0xffffu, c->r[14]);
     fnhook_call_original(c, 0x4831e0u);
-}
-
-// [ART-DIAG] f_4b6f68 is reached through a vtable slot, so fnhook cannot patch it (dcache). Override the address
-// instead: the whole check series runs inside it, and every branch is decided by values it reloads.
-static void art_update_full(Cpu *c) {
-    uint32_t a0 = c->r[0], a1 = c->r[1], a2 = c->r[2], a3 = c->r[3];
-    uint32_t sp = c->r[13];
-    if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull)
-        LOG("[ART-DIAG] 4b6f68 ENTER a0 %x a1 %u a2 %u a3 %u r9slot %x act %04x:%04x\n",
-            a0, a1, a2, a3, LD32(sp - 0x10u),
-            a0 && !(a0 & 3) ? (unsigned)LD16(a0 + 0x2506u) : 0u,
-            a0 && !(a0 & 3) ? (unsigned)LD16(a0 + 0x250au) : 0u);
-    fnhook_call_original(c, 0x4b6f68u);
 }
 
 void emtrace_init(void) {
@@ -548,10 +494,8 @@ void emtrace_init(void) {
     // in the settings menu: always install the (cheap) frame hook and let the frame decide each pass.
     if ((!e || !*e || !(g_level = atoi(e))) && !g_zako && !g_art_full && !config_live_art_gauges_full()) return;
     fnhook_set(FN_FRAME, hle_register("emtrace:frame", frame));
-    fnhook_set(FN_DO_ACTION_P, hle_register("emtrace:evade_flag", evade_flag));
     fnhook_set(0x4b6e94u, hle_register("emtrace:art_vt", art_vt_call));
     fnhook_set(0x4831e0u, hle_register("emtrace:art_set_out", art_set_out));
-    hle_override(0x4b6f68u, art_update_full, "emtrace:art_update_full");
     fnhook_set(FN_SET_ACTION, hle_register("emtrace:set_action", set_action));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0x271a40u, hle_register("emtrace:motion", motion));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0xb54640u, hle_register("emtrace:set_motion", set_motion));
