@@ -442,6 +442,9 @@ static void emtrace_do_action(Cpu *c) {
         uint32_t pl = c->r[0];
         bool ok = pl >= 0x08000000u && pl < 0xF0000000u && !(pl & 3);
         uint32_t sys = LD32(G_SYSTEM);
+        if (ok) { uint32_t vt = LD32(pl);
+            LOG("[ART-DIAG] art player %x vtable %x slot+68c %x slot+2f8 %x\n", pl, vt,
+                vt && !(vt & 3) ? LD32(vt + 0x68c) : 0u, vt && !(vt & 3) ? LD32(vt + 0x2f8) : 0u); }
         LOG("[ART-DIAG] do %04x:%04x param %u | req %x held %08x | step %.4f | from lr %08x\n", st, no, param,
             ok ? (unsigned)(LD32(pl + 0x143cu) & 7u) : 0u, ok ? (unsigned)LD32(pl + 0x13f4u) : 0u,
             sys ? (double)LDF(sys + 0x68) : -1.0, c->r[14]);
@@ -459,11 +462,11 @@ static void emtrace_do_action(Cpu *c) {
 // ("set") asks the game to start the default action. Logging both shows whether the slot really is the getter we
 // found statically, and who asks for the idle action right after an art starts.
 static void art_vt_call(Cpu *c) {
-    fnhook_call_original(c, 0x4b6e94u);
-    if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull) {
+    if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull) {   // (before the call: r[0] is the object)
         uint32_t ob = c->r[0], vt = ob && !(ob & 3) ? LD32(ob) : 0;
         LOG("[ART-DIAG] 4b6e94 obj %x vtable %x slot+68c %x\n", ob, vt, vt && !(vt & 3) ? LD32(vt + 0x68c) : 0);
     }
+    fnhook_call_original(c, 0x4b6e94u);
 }
 static void art_set_call(Cpu *c) {
     if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull)
