@@ -19,6 +19,7 @@ uint64_t touch_input(bool pad_connected, bool typing, uint64_t *buttons, int *lx
                      float *cam_dx, float *cam_dy);
 void touch_art_axes(int *rx, int *ry);  // the axes this call's Hunter Art pulses added; not manual camera input
 bool touch_virtual_right_stick_active(void);  // the virtual stick's axes are native right-stick input (the game's camera handler consumes them)
+bool touch_art_taps_enabled(void);  // false: touch taps never trigger Hunter Arts (native ControlType buttons only), and exec.c skips collecting the arts panel pieces
 // game thread (runtime/overlay.cpp): drawn over the game, under the port's menus
 bool touch_visible(void);
 bool touch_drawn(void);  // (something of them is on the screen: the settings button alone, when they are hidden)
