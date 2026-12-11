@@ -476,6 +476,18 @@ static void art_set_call(Cpu *c) {
     fnhook_call_original(c, 0x4831e0u);
 }
 
+// [ART-DIAG] f_4b6f68 decides whether an action survives: it calls five checks in a row and drops the action
+// (set back to 0001:0000) as soon as one of them does not return 1. Log each one's result so the failing step shows.
+static void chk(const char *what, Cpu *c, uint32_t fn) {
+    fnhook_call_original(c, fn);
+    if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull)
+        LOG("[ART-DIAG] check %s -> %u\n", what, (unsigned)c->r[0]);
+}
+static void chk_47bcd0(Cpu *c) { chk("47bcd0", c, 0x47bcd0u); }
+static void chk_47c7ec(Cpu *c) { chk("47c7ec", c, 0x47c7ecu); }
+static void chk_4a1bc0(Cpu *c) { chk("4a1bc0", c, 0x4a1bc0u); }
+static void chk_485e2c(Cpu *c) { chk("485e2c", c, 0x485e2cu); }
+
 void emtrace_init(void) {
     const char *e = getenv("MHGU_EMTRACE");
     const char *z = getenv("MHGU_EMTRACE_ZAKO");
@@ -490,6 +502,10 @@ void emtrace_init(void) {
     fnhook_set(FN_DO_ACTION_P, hle_register("emtrace:do_action", emtrace_do_action));
     fnhook_set(FN_SET_ACTION, hle_register("emtrace:set_action", set_action));
     fnhook_set(0x4b6e94u, hle_register("emtrace:art_vt", art_vt_call));
+    fnhook_set(0x47bcd0u, hle_register("emtrace:chk47bcd0", chk_47bcd0));
+    fnhook_set(0x47c7ecu, hle_register("emtrace:chk47c7ec", chk_47c7ec));
+    fnhook_set(0x4a1bc0u, hle_register("emtrace:chk4a1bc0", chk_4a1bc0));
+    fnhook_set(0x485e2cu, hle_register("emtrace:chk485e2c", chk_485e2c));
     fnhook_set(0x4831e0u, hle_register("emtrace:art_set", art_set_call));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0x271a40u, hle_register("emtrace:motion", motion));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0xb54640u, hle_register("emtrace:set_motion", set_motion));
