@@ -18,10 +18,10 @@ bool touch_event(const SDL_Event *e);  // a finger event: true when it was the c
 uint64_t touch_input(bool pad_connected, bool typing, uint64_t *buttons, int *lx, int *ly, int *rx, int *ry,
                      float *cam_dx, float *cam_dy);
 bool touch_virtual_right_stick_active(void);  // the virtual stick's axes are native right-stick input (the game's camera handler consumes them)
-// A Hunter Art was just pressed by a direction input (the R stick's Up / Right / Down bits): for a couple of frames
-// the art reads its direction from there, so host_input mirrors the LEFT stick (the movement input) into the right one
-// and Absolute Evade goes where the hunter moves. True while that window is open.
-bool touch_art_dir_window(void);
+// A tap on the touch panel's Hunter Art list asked for that art through the request-bit channel: input_view raises
+// +0x143c bit n directly (the upstream HunterArtKeys design). Returns the slot 0..2 once, then -1 until the next tap;
+// -1 as well when the tap is stale (the game had 1.5 s to poll it).
+int touch_art_tap_consume(void);
 // game thread (runtime/overlay.cpp): drawn over the game, under the port's menus
 bool touch_visible(void);
 bool touch_drawn(void);  // (something of them is on the screen: the settings button alone, when they are hidden)

@@ -26,6 +26,7 @@
 #include "../config.h"
 #include "../hle.h"
 #include "input.h"
+#include "../touch.h"
 #include "input_view.h"
 
 #define FN_MB_UPDATE   0x5de064u  // (button object) cur / prev / trig / rel and the pointer block from the pad's word
@@ -199,6 +200,7 @@ static uint64_t g_rxa_frame;   // frame of a pending ChordRXA press (0: none)
 // ChordRXA: what f_47ca28 leaves when it reads R + X + A, without the buttons: the bit for the mapper that runs next and
 // the four keys, for this one update (as the buttons: a move that takes no input now lets it go). A window a real press
 // opened is closed: left running it would keep the bit for another update. Dropped where a button press would be.
+// The input wipe (the hunt takes no input): ChordRXA / Sheathe stand down on it.
 static void req_clear(Cpu *c) {
     if (c->r[14] == REQ_CLEAR_WIPE_LR) g_wiped = c->r[0];
     fnhook_call_next(c, FN_REQ_CLEAR);
@@ -214,59 +216,24 @@ static void chord_rxa(Cpu *c, uint32_t pl) {
     if (g_log)
         LOG("[actions] f%llu R+X+A (weapon %s)\n", (unsigned long long)g_frame, LD8(pl + PL_DRAWN) ? "out" : "away");
 }
-// SprintSheathes and the Sheathe action: the sheathe keys a Y press gives, without Y (in Valor the stance, played out
-// as after a Y tap). Dropped where a button press would be: input wiped, quest state 5, weapon away, bar open.
 static uint32_t g_art_req_prev;  // (the ART_REQ bits of the last update, for the rising-edge probe below)
-static int g_art_dir_frames;     // frames left of an art-direction probe run
-static _Atomic unsigned g_art_edge_seq;         // +1 per art request while a stick direction is held (host_input acts)
-static _Atomic uint64_t g_art_edge_until_ns;    // (the blackout window ends: sticks restore, and the press is fresh)
-// True while the blackout window of the newest art request is open (30 ms from the request): the caller (host_input.c)
-// keeps the left stick axes at zero for the whole window. Host frames are denser than game updates, so a fixed frame
-// count fell between two game updates and the game never saw the zero; a 30 ms window always covers one, and the
-// stick-to-direction press rises on the first update after it. The window also outlives the trigger frame: the art
-// pose (0002:13-style hold) appears a few updates after the request, and the press is there when it starts looking.
-int input_view_art_edge(unsigned *seen) {
-    unsigned s = atomic_load(&g_art_edge_seq);
-    if (s != *seen) { *seen = s; return 1; }
-    return plat_now_ns() <= atomic_load(&g_art_edge_until_ns);
-}
+
 static void pl_input(Cpu *c) {
     uint32_t pl = c->r[0];
     fnhook_call_next(c, FN_PL_INPUT);
     if (!g_on) g_sheathe_frame = 0, g_sheathe_wait = false, g_sheathe_asked = 0, g_rxa_frame = 0;  // (no translator)
     if (pl != g_player || g_pl_frame != g_frame) return;
-    // Absolute Evade goes nowhere for some players: log what the game is handed when an art is asked for and for the
-    // 24 updates after (its start, where the direction is read). Rare: only when a Hunter Art's request bit rises.
-    {
-        uint32_t req = sane(pl) ? LD32(pl + 0x143cu) & 7u : 0;  // PL_ART_REQ bits 0..2
-        if ((req & 7) && !(g_art_req_prev & 7)) {
-            uint64_t bb;
-            int32_t st[4];
-            input_get(&bb, st);
-            int n = req & 1 ? 0 : req & 2 ? 1 : 2;  // (the requested slot: its gauge must be full for the art to start)
-            LOG("[art] request %x (slot %d gauge %u/%u): game sticks lx %d ly %d rx %d ry %d, act %04x:%u\n", req, n,
-                LD16(pl + 0x2758u + 2 * (unsigned)n), LD16(pl + 0x275eu + 2 * (unsigned)n),
-                st[0], st[1], st[2], st[3], LD16(pl + PL_ACT_ST), LD16(pl + PL_ACT_NO));
-            g_art_dir_frames = 150;
-            // A Hunter Art whose direction comes from the left stick waits for a fresh direction PRESS; a player who
-            // was already walking into the direction only has it held (no new edge), and the art flashes in place.
-            // Ask host_input for a one-frame stick blackout: 0 next frame, restored the one after - the game's own
-            // stick->direction bits then rise while the art pose is waiting, and the evade goes there.
-            if (st[0] * st[0] + st[1] * st[1] > 20000LL * 20000) {
-                atomic_store(&g_art_edge_seq, atomic_load(&g_art_edge_seq) + 1);
-                atomic_store(&g_art_edge_until_ns, plat_now_ns() + 30000000ull);  // (30 ms: >= one game update)
-            }
-        }
-        g_art_req_prev = req;
-        if (g_art_dir_frames > 0) {
-            uint64_t bb;
-            int32_t st[4];
-            input_get(&bb, st);
-            LOG("[art]   f%llu act %04x:%u engdir %05x sticks lx %d ly %d rx %d ry %d\n", (unsigned long long)g_frame,
-                LD16(pl + PL_ACT_ST), LD16(pl + PL_ACT_NO), LD32(pl + 0x13f4u) & 0xff0000u, st[0], st[1], st[2], st[3]);
-            g_art_dir_frames--;
-        }
+    // The touch panel art tap: raise +0x143c bit n directly (the upstream HunterArtKeys design). No synthetic
+    // ControlType buttons are injected, so hardware-gamepad art triggers run on their own native channel and the
+    // art direction is the hunter movement stick, as on PC.
+    int tap = touch_art_tap_consume();
+    if (tap >= 0) {
+        if (sane(pl) && !g_bar) ST32(pl + 0x143cu, LD32(pl + 0x143cu) | 1u << tap);
+        LOG("[art] touch tap slot %d -> request raised", tap + 1);
     }
+    uint32_t req = sane(pl) ? LD32(pl + 0x143cu) & 7u : 0;  // PL_ART_REQ bits 0..2 (probe)
+    if ((req & 7) && !(g_art_req_prev & 7)) LOG("[art] request %x", req);
+    g_art_req_prev = req;
     if (g_rxa_frame) chord_rxa(c, pl);
     if (!g_sheathe_frame && !g_sheathe_wait && !g_sheathe_asked) return;
     bool blocked = g_wiped == pl || g_bar, drawn = LD8(pl + PL_DRAWN) != 0;

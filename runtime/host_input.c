@@ -1633,20 +1633,7 @@ void host_input_update(void) {
     // left stick — the pad's, the touch stick's and the keys', all folded in by now — is mirrored into the right one
     // for the art's first frames (40 ms: the game reads it at the art's start). The mirrored counts are kept out of the
     // lock-on's own right-stick test, as the art press is not the player turning the camera.
-    static bool art_mirror_was;
-    bool art_mirror = touch_art_dir_window();
-    int art_rx = 0, art_ry = 0;
-    if (art_mirror) {
-        // A real right-stick input (a controller's flick, the mouse) outranks the mirror: it is what the player
-        // aimed with, and the game reads its axes for the art's direction on its own.
-        if ((int64_t)rx * rx + (int64_t)ry * ry > 6000LL * 6000) art_mirror = false;
-        else art_rx = clamp_axis(lx), art_ry = clamp_axis(ly), rx = art_rx, ry = art_ry;
-    }
-    if (art_mirror != art_mirror_was) {
-        art_mirror_was = art_mirror;
-        LOG("[art] mirror %s (lx %d ly %d, rx %d ry %d)", art_mirror ? "on" : "off", lx, ly, rx, ry);
-    }
-    int64_t look_x = rx - art_rx, look_y = ry - art_ry;
+    int64_t look_x = rx, look_y = ry;
     b |= touch_lock_buttons(b, mouse_moved || look_x * look_x + look_y * look_y > 12000LL * 12000);  // (round: as the game's)
 
     // A controller can reach host settings without needing a keyboard.
@@ -1707,14 +1694,5 @@ void host_input_update(void) {
 #endif
     // Touch buttons have no physical source; carry them through action rebinding after the input suppressions.
     b = act_update(b, script_b | (touch_b & b), menu || (typing && !chat_active()), mix_cancel);
-    // A Hunter Art that started while its stick direction was already held waits for a fresh direction press: black
-    // the left stick out for this one frame, so the axes rise again on the next and the game's own stick-to-direction
-    // press fires while the art pose is waiting (input_view.c asks for this; Absolute Evade's direction).
-    static unsigned art_edge_seen;
-    static bool art_blackout_was;
-    bool art_blackout = input_view_art_edge(&art_edge_seen);
-    if (art_blackout != art_blackout_was) LOG("[art] blackout %s (lx %d ly %d)\n", art_blackout ? "start" : "end", lx, ly);
-    if (art_blackout) lx = 0, ly = 0;  // (the game's stick-to-direction press rises when the window closes)
-    art_blackout_was = art_blackout;
     input_set(b, clamp_axis(lx), clamp_axis(ly), clamp_axis(rx), clamp_axis(ry));
 }

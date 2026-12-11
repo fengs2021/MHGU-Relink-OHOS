@@ -1011,8 +1011,7 @@ struct State {
     uint64_t held;           // buttons held by fingers
     uint64_t last_ns;        // the last touch
     uint64_t cam_ns;         // the last camera drag
-    uint64_t art_dir_until;  // a Hunter Art press whose trigger was a direction input: until when host_input mirrors the
-                             // left stick into the right one, so the art (Absolute Evade) goes where the hunter moves
+
     uint64_t tap_ns;         // the last short tap on the camera's part (a second one soon after centres it)
     uint64_t step_ns;        // when a drag may move a menu's cursor again
     float tap_x, tap_y;
@@ -1047,6 +1046,12 @@ int display_ranged(const State &) { return 0; }
 std::mutex g_lock;
 State g_s;
 uint64_t g_layout_generation;
+// The touch panel's art tap, handed to input_view as a request-bit raise (+0x143c bit n; the upstream HunterArtKeys
+// design): no synthetic ControlType button combos are injected, so hardware-gamepad art triggers and these taps run
+// on separate channels and the art's direction is the hunter's movement stick at the start.
+static std::atomic<int> g_art_tap_slot{0};       // 0: none, 1..3: slot n + 1
+static std::atomic<uint64_t> g_art_tap_ns{0};    // when the tap happened
+
 bool art_touch_enabled(const State &s, const Zones &z) {
     return s.in_quest && presence_in_quest() && !s.menu && !s.typing && !s.edit && !overlay_menu_open() &&
            z.n[TZ_ARTS] && !stale(z, TZ_ARTS);
@@ -1054,7 +1059,8 @@ bool art_touch_enabled(const State &s, const Zones &z) {
 void cancel_art_input(State &s) {
     for (Finger &f : s.f) if (f.kind == F_ARTS) f.kind = F_MENU, f.part = 0;
     for (Pulse &p : s.pulse) if (p.art) p = {};
-    s.art_flash = 0, s.art_dir_until = 0;
+    s.art_flash = 0;
+    g_art_tap_slot.store(0, std::memory_order_release);
 }
 bool art_touch_begin(State &s, Finger &f, const Zones &z, float x, float y) {
     if (!art_touch_enabled(s, z) || !zone_rect(z, TZ_ARTS, s.w, s.h).in(x, y)) return false;
@@ -1874,13 +1880,15 @@ extern "C" bool touch_event(const SDL_Event *e) {
         tap_due();  // a tap: that bar slot's item, or Y on the native bar
     }
     if (f->kind == F_ARTS && tap && !f->done && f->part >= 0 && f->part < 3) {
-        uint64_t buttons = weapon_art_buttons(f->part);
-        if (buttons) {
-            pulse(s, buttons, 120 * MS, 0, false, true),
-                s.art_row = f->ctl, s.art_flash = now + 250 * MS, tap_due();
-            fprintf(stderr, "[touch] Hunter Art tap: row %d slot %d buttons %llx\n", f->ctl + 1, f->part + 1,
-                    (unsigned long long)buttons);
-        }
+        // The tap asks for the art through the REQUEST-BIT channel (input_view raises +0x143c bit n directly, the same
+        // design as upstream's HunterArtKeys): no synthetic button combos are injected, so a hardware gamepad's own
+        // art triggers and this one can never step on each other, and the art's direction is whatever the hunter's
+        // movement stick says at the start (the left stick, analog, held - no fresh press needed).
+        int slot = f->part;
+        g_art_tap_slot.store(slot + 1, std::memory_order_release);
+        g_art_tap_ns.store(now, std::memory_order_release);
+        s.art_row = f->ctl, s.art_flash = now + 250 * MS, tap_due();
+        fprintf(stderr, "[touch] Hunter Art tap: row %d slot %d -> request bit\n", f->ctl + 1, slot + 1);
     }
     if (f->kind == F_BUTTON && f->ctl == C_LOCK && tap && !cancel && s.in_quest && !s.menu && !overlay_menu_open() &&
         config_live_lock_on()) {
@@ -2069,14 +2077,8 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
     for (Pulse &p : s.pulse)
         if (p.until > now && now >= p.from) {
             touch_b |= p.buttons, *buttons |= p.buttons;
-            // A Hunter Art pressed by a direction input (ControlType "directions": the R stick's Up / Right / Down
-            // bits, runtime/hle/weapon.c) carries that direction in the game's own reading. Absolute Evade must go
-            // where the hunter moves instead: the injection of a fixed axis is gone. The left stick is mirrored into
-            // the right one for the art's first frames by host_input (touch_art_dir_window), where the pad's own
-            // axes are already in — so the evade follows the movement input, touch stick and controller alike.
-            if (p.art && (p.buttons & ((1ull << 21) | (1ull << 22) | (1ull << 23))))
-                s.art_dir_until = (p.from > now ? p.from : now) + 400 * MS;  // (the art reads its direction when it starts, updates after the trigger)
-            (void)lx, (void)ly;  // (the art no longer adds axes: the player's own stick is the evade direction)
+            // (Hunter Art taps no longer inject anything: the tap raises the game's request bit directly through
+            // input_view, and the art's direction is the hunter's movement stick, as on PC)
         }
     if (s.ammo_pulse.until > now && now >= s.ammo_pulse.from)
         touch_b |= s.ammo_pulse.buttons, *buttons |= s.ammo_pulse.buttons;
@@ -2156,9 +2158,13 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
 }
 
 extern "C" bool touch_visible(void) { return g_visible; }
-extern "C" bool touch_art_dir_window(void) {
-    std::lock_guard<std::mutex> l(g_lock);
-    return SDL_GetTicksNS() < g_s.art_dir_until;
+extern "C" int touch_art_tap_consume(void) {
+    uint64_t now = SDL_GetTicksNS();
+    int slot = g_art_tap_slot.load(std::memory_order_acquire);
+    uint64_t ns = g_art_tap_ns.load(std::memory_order_acquire);
+    if (!slot || now - ns > 1500 * MS) return -1;  // (stale: the game never polled it in time)
+    g_art_tap_slot.store(0, std::memory_order_release);
+    return slot - 1;  // 0..2
 }
 extern "C" bool touch_drawn(void) {
     MenuGeom pause;
@@ -2312,7 +2318,6 @@ static void reset_touch_input(State &s) {
     for (Finger &f : s.f) f.kind = F_NONE;
     for (Pulse &p : s.pulse) p.until = 0;
     s.stick_on = false, s.run = false, s.held = 0, s.cam_dx = s.cam_dy = 0, s.pinch = false;
-    s.art_dir_until = 0;
     s.ammo_hold = s.ammo_ready = s.bar_since = 0;
     s.ammo_pulse = {};
     s.ammo_arrow_source = s.item_arrow_source = false;
