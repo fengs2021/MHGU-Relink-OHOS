@@ -434,6 +434,7 @@ static void set_action(Cpu *c) {
 // so the OHOS build can be compared with the PC reference (which starts 4000:001 param 64 from a d-pad press).
 #define FN_DO_ACTION_P 0x4ab670u
 static uint64_t g_evade_ns;   // when an Absolute Evade last started (probe)
+static uint64_t g_evade_at;   // (same, for the action-path probes)
 static void emtrace_do_action(Cpu *c) {
     uint32_t st = c->r[1] & 0xffff, no = c->r[2] & 0xffff, param = c->r[3];
     uint64_t now = plat_now_ns();
@@ -444,7 +445,7 @@ static void emtrace_do_action(Cpu *c) {
         LOG("[ART-DIAG] do %04x:%04x param %u | req %x held %08x | step %.4f | from lr %08x\n", st, no, param,
             ok ? (unsigned)(LD32(pl + 0x143cu) & 7u) : 0u, ok ? (unsigned)LD32(pl + 0x13f4u) : 0u,
             sys ? (double)LDF(sys + 0x68) : -1.0, c->r[14]);
-        g_evade_ns = now;
+        g_evade_ns = now, g_evade_at = now;
 
     } else if (g_evade_ns && now - g_evade_ns < 2000000000ull) {
         // whatever replaces the evade right after it: this is the action that cut it short
@@ -452,6 +453,24 @@ static void emtrace_do_action(Cpu *c) {
             (double)(now - g_evade_ns) / 1e6, c->r[14]);
     }
     fnhook_call_original(c, FN_DO_ACTION_P);
+}
+
+// [ART-DIAG] the two functions in the action-update path: 0x4b6e94 calls the player's vtable+0x68c, and 0x4831e0
+// ("set") asks the game to start the default action. Logging both shows whether the slot really is the getter we
+// found statically, and who asks for the idle action right after an art starts.
+static void art_vt_call(Cpu *c) {
+    fnhook_call_original(c, 0x4b6e94u);
+    if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull) {
+        uint32_t ob = c->r[0], vt = ob && !(ob & 3) ? LD32(ob) : 0;
+        LOG("[ART-DIAG] 4b6e94 obj %x vtable %x slot+68c %x\n", ob, vt, vt && !(vt & 3) ? LD32(vt + 0x68c) : 0);
+    }
+}
+static void art_set_call(Cpu *c) {
+    if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull)
+        LOG("[ART-DIAG] 4831e0 set: pl %x lr %x act %04x:%04x\n", c->r[0], c->r[14],
+            c->r[0] && !(c->r[0] & 3) ? (unsigned)LD16(c->r[0] + 0x2506) : 0u,
+            c->r[0] && !(c->r[0] & 3) ? (unsigned)LD16(c->r[0] + 0x250a) : 0u);
+    fnhook_call_original(c, 0x4831e0u);
 }
 
 void emtrace_init(void) {
@@ -467,6 +486,8 @@ void emtrace_init(void) {
     fnhook_set(FN_FRAME, hle_register("emtrace:frame", frame));
     fnhook_set(FN_DO_ACTION_P, hle_register("emtrace:do_action", emtrace_do_action));
     fnhook_set(FN_SET_ACTION, hle_register("emtrace:set_action", set_action));
+    fnhook_set(0x4b6e94u, hle_register("emtrace:art_vt", art_vt_call));
+    fnhook_set(0x4831e0u, hle_register("emtrace:art_set", art_set_call));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0x271a40u, hle_register("emtrace:motion", motion));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0xb54640u, hle_register("emtrace:set_motion", set_motion));
     if (g_zako) fnhook_set(FN_HATE_RATE, hle_register("emtrace:hate_rate", hate_rate));
