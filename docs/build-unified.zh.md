@@ -44,3 +44,20 @@ rebuild-safe.sh、relink_core_sync.sh、stage_split2.sh、build_hap_fast.sh、li
 
 其余 90 个历史脚本已移入 /root/build/mhgu-ohos/archive-scripts-20261211/（可恢复，未永久删除），
 保留清单记在该目录 README-KEEP.txt。清理后已用 mhgu-build.sh --check-only 验证构建链正常。
+
+
+## 静态审查修复（2026-12-11，commit 6a6f69d）
+
+用户要求「确定有问题的代码都改掉」，两个只读审查 agent（死代码 + 逻辑 bug）确认并修复 10 处：
+
+逻辑 bug 5 处（clang static analyzer 确认）：
+- prompts.c add_version() 在检查 tex_data() 返回值前读了未初始化的 w/h/fmt
+- cheats.c load_file() malloc 未检查、ftell=-1 导致 fread 巨大长度
+- dispatch.c 崩溃日志越界读 c->r[16]/[17]（数组只有 16 项）
+- log.c rt_logf() 自旋锁超时后可能释放别人的锁
+- host_input.c LT/RT 恢复 3000/6000 滞回（之前的修复误删了）
+
+死代码/残留 5 处：input_view.h 无定义的 art_edge 声明、rt.h 重复声明、
+host_input.c/config.h 过时注释（镜像/六格栏）。
+
+一只残留未动：touch_art_axes 链（art 触屏禁用后恒 0，属冗余非 bug，保留以便将来恢复功能）。
