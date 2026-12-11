@@ -35,3 +35,12 @@
 ## 相关文档
 
 docs/upstream-sync-0.22.0.zh.md §12-14：上游同步、写跟踪、构建 rsync 教训、扳机键 GameControllerKit 根因。
+
+
+## 历史脚本清理（2026-12-11）
+
+/root/build/mhgu-ohos/ 下原 95 个 .sh，经依赖闭包确认只有 5 个仍被使用：
+rebuild-safe.sh、relink_core_sync.sh、stage_split2.sh、build_hap_fast.sh、link_ohmodules.sh。
+
+其余 90 个历史脚本已移入 /root/build/mhgu-ohos/archive-scripts-20261211/（可恢复，未永久删除），
+保留清单记在该目录 README-KEEP.txt。清理后已用 mhgu-build.sh --check-only 验证构建链正常。
