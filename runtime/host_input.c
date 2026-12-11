@@ -1703,5 +1703,17 @@ void host_input_update(void) {
 #endif
     // Touch buttons have no physical source; carry them through action rebinding after the input suppressions.
     b = act_update(b, script_b | (touch_b & b), menu || (typing && !chat_active()), mix_cancel);
+    {   // [PAD-DIAG] the pad word handed to the game, with the sources of the L3 bit (the game's held word shows 0x2)
+        static uint64_t last_b;
+        uint64_t l3 = b & B(BTN_LSTICK);
+        if (b != last_b) {
+            LOG("[PAD-DIAG] b=%llx l3=%llu padl3=%d touchl3=%llu scriptl3=%llu\n",
+                (unsigned long long)b, (unsigned long long)(l3 ? 1 : 0),
+                pad ? (int)SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_STICK) : -1,
+                (unsigned long long)(touch_b & B(BTN_LSTICK) ? 1 : 0),
+                (unsigned long long)(script_b & B(BTN_LSTICK) ? 1 : 0));
+            last_b = b;
+        }
+    }
     input_set(b, clamp_axis(lx), clamp_axis(ly), clamp_axis(rx), clamp_axis(ry));
 }
