@@ -1060,22 +1060,12 @@ void cancel_art_input(State &s) {
     s.art_flash = 0;
 }
 bool art_touch_begin(State &s, Finger &f, const Zones &z, float x, float y) {
-    if (!art_touch_enabled(s, z)) return false;
-    // The zone rectangle's X is computed from the HUD piece's canvas_x, which HUDSize (hud_g) can shrink so the
-    // rectangle sits left of the icons actually drawn at the screen's right edge. The art panel's rows (Y) are
-    // reliable, and the icons are always at the bottom-right: accept a tap anywhere in the right half that matches
-    // a row, instead of trusting the skewed X rectangle. This keeps taps on the visible icons working regardless of
-    // the HUDSize / aspect scaling that shifted the computed rectangle.
-    if (x < 0.5f) return false;
-    float rows[3][2], best = 1e30f;
-    int slots[3], nr = arts_rows(z, s.w, s.h, rows, slots), row = -1;
-    for (int i = 0; i < nr; i++) {
-        float d = y < rows[i][0] ? rows[i][0] - y : y > rows[i][1] ? y - rows[i][1] : 0;
-        if (d < best) best = d, row = i;
-    }
-    if (row < 0) return false;
-    f.kind = F_ARTS, f.ctl = row, f.part = slots[row];
-    return true;
+    (void)s; (void)f; (void)z; (void)x; (void)y;
+    // Touch-tap Hunter Art triggering is disabled: the zone rectangle computed from the game's HUD piece does not
+    // line up with the drawn icons (HUDSize/aspect skew), and an over-wide fallback made a large part of the left
+    // screen fire arts by mistake. Hunter Arts now trigger only through the game's native ControlType buttons
+    // (hardware gamepad / keyboard), which the game itself handles. No synthetic button pulse is injected here.
+    return false;
 }
 std::atomic<bool> g_lock_follow;  // (touch_lock_buttons -> the hunt camera: follow the monster now)
 std::atomic<bool> g_lock_shots;   // (the lock-on is on, in a hunt: hle/mousecam.c turns a bow's or a gun's shots)
@@ -1884,13 +1874,9 @@ extern "C" bool touch_event(const SDL_Event *e) {
     }
     if (f->kind == F_ARTS && tap && !f->done && f->part >= 0 && f->part < 3) {
         uint64_t buttons = weapon_art_buttons(f->part);
-        fprintf(stderr, "[ART-DIAG] tap fired slot=%d buttons=%llx\n",
-                f->part, (unsigned long long)buttons);
         if (buttons) {
             pulse(s, buttons, 120 * MS, 0, false, true),
                 s.art_row = f->ctl, s.art_flash = now + 250 * MS, tap_due();
-            fprintf(stderr, "[touch] Hunter Art tap: row %d slot %d buttons %llx\n", f->ctl + 1, f->part + 1,
-                    (unsigned long long)buttons);
         }
     }
     if (f->kind == F_BUTTON && f->ctl == C_LOCK && tap && !cancel && s.in_quest && !s.menu && !overlay_menu_open() &&
