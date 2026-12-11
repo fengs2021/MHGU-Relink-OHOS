@@ -485,8 +485,14 @@ static GuestFn dispatch_slow(Cpu *c, DEntry *dcache) {
             if (!mode) {
                 uint32_t off3;
                 const char *s3 = loader_symbol_at(c->r[14], &off3);
-                LOG("[dispatch] NULL call from lr=%x (%s+%x): treated as an unimplemented import (returns 0)\n",
-                    c->r[14], s3 ? s3 : "?", off3);
+                // which register held the NULL: decode the blr/br at the return address (so the caller can be traced:
+                // x16/x17 point at a PLT slot, another register at an object's function table)
+                uint32_t ins = LD32(c->r[14] - 4);
+                int rn = -1;
+                if ((ins & 0xFFFFFC1F) == 0xD63F0000) rn = (int)((ins >> 5) & 0x1F);   // blr xN
+                else if ((ins & 0xFFFFFC1F) == 0xD61F0000) rn = (int)((ins >> 5) & 0x1F);   // br xN
+                LOG("[dispatch] NULL call from lr=%x (%s+%x) ins=%08x reg=x%d: treated as an unimplemented import (returns 0)\n",
+                    c->r[14], s3 ? s3 : "?", off3, ins, rn);
                 unimpl_pc = pc;
                 return hle_unimplemented;
             }
