@@ -410,13 +410,20 @@ static void set_action(Cpu *c) {
 // [ART-DIAG] a player action start (f_4ab670): log the Absolute Evade / art actions with their direction parameter,
 // so the OHOS build can be compared with the PC reference (which starts 4000:001 param 64 from a d-pad press).
 #define FN_DO_ACTION_P 0x4ab670u
+static uint64_t g_evade_ns;   // when an Absolute Evade last started (probe)
 static void emtrace_do_action(Cpu *c) {
     uint32_t st = c->r[1] & 0xffff, no = c->r[2] & 0xffff, param = c->r[3];
-    if (st == 0x4000 || st == 0x0200 || st == 0x0010) {
+    uint64_t now = plat_now_ns();
+    if (st == 0x4000) {
         uint32_t pl = c->r[0];
         bool ok = pl >= 0x08000000u && pl < 0xF0000000u && !(pl & 3);
-        LOG("[ART-DIAG] do %04x:%04x param %u | pl req %x held %08x\n", st, no, param,
-            ok ? (unsigned)(LD32(pl + 0x143cu) & 7u) : 0u, ok ? (unsigned)LD32(pl + 0x13f4u) : 0u);
+        LOG("[ART-DIAG] do %04x:%04x param %u | req %x held %08x | from lr %08x\n", st, no, param,
+            ok ? (unsigned)(LD32(pl + 0x143cu) & 7u) : 0u, ok ? (unsigned)LD32(pl + 0x13f4u) : 0u, c->r[14]);
+        g_evade_ns = now;
+    } else if (g_evade_ns && now - g_evade_ns < 2000000000ull) {
+        // whatever replaces the evade right after it: this is the action that cut it short
+        LOG("[ART-DIAG] after-evade do %04x:%04x param %u | +%.0f ms | from lr %08x\n", st, no, param,
+            (double)(now - g_evade_ns) / 1e6, c->r[14]);
     }
     fnhook_call_original(c, FN_DO_ACTION_P);
 }
