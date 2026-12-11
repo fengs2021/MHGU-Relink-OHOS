@@ -1657,10 +1657,8 @@ extern "C" bool touch_event(const SDL_Event *e) {
         if (now - diag_ns > 500000000ull) {
             diag_ns = now;
             Rect r = zone_rect(z, TZ_ARTS, s.w, s.h);
-            fprintf(stderr, "[ART-DIAG] down x=%.2f y=%.2f | arts rect %.2f,%.2f..%.2f,%.2f in=%d (win %.0fx%.0f pic %.0fx%.0f aspect %.3f)
-",
-                    e->tfinger.x, e->tfinger.y, r.x0/s.w, r.y0/s.h, r.x1/s.w, r.y1/s.h, (int)r.in(x,y),
-                    s.w, s.h, (r.x1-r.x0), (r.y1-r.y0), g_render_aspect);
+            fprintf(stderr, "[ART-DIAG] down x=%.2f y=%.2f | arts rect %.2f,%.2f..%.2f,%.2f in=%d (aspect %.3f)\n",
+                    e->tfinger.x, e->tfinger.y, r.x0/s.w, r.y0/s.h, r.x1/s.w, r.y1/s.h, (int)r.in(x,y), g_render_aspect);
         }
     }
     if (s.edit && !overlay_menu_open()) { edit_event(s, e, x, y); return true; }
