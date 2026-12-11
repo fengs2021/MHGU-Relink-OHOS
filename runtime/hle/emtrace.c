@@ -178,6 +178,13 @@ static void frame(Cpu *c) {
             static int run;
             static float sx, sz;
             uint16_t st = LD16(pl + 0x2506);
+            {   // the flight phase (0001:002d after the forced pass): does it travel?
+                static int fr;
+                if (st == 1u && LD16(pl + 0x250au) == 0x2du) {
+                    if (fr++ % 30 == 0)
+                        LOG("[ART-DIAG] flight f%d pos %.0f %.0f\n", fr, (double)LDF(pl + 0x40), (double)LDF(pl + 0x48));
+                } else fr = 0;
+            }
             {   // read-only: the upstream gate (f_b50bcc tests bit2 of pl+0x4b6) and the check-1 byte
                 static int frames;
                 if (st == 0x4000) {
@@ -470,6 +477,19 @@ static void emtrace_do_action(Cpu *c) {
 // ("set") asks the game to start the default action. Logging both shows whether the slot really is the getter we
 // found statically, and who asks for the idle action right after an art starts.
 static void art_vt_call(Cpu *c) {
+    {   // the three checks f_4b6f68 makes, satisfied ahead of it (see the investigation doc): check1 bit0, check3's
+        // byte 4..6, check5's logical key 63. With all three up, the chain passes and set(1,0x2d,1) moves to the
+        // flight phase instead of dropping back to standing.
+        uint32_t p = c->r[0];
+        if (p && !(p & 3) && LD16(p + 0x2506u) == 0x4000u) {
+            uint32_t b = LD8(p + 0x2749u);
+            if (!(b & 1u)) ST8(p + 0x2749u, b | 1u);
+            uint32_t pd = LD32(p + 0x13c4u);
+            if (pd && !(pd & 3) && LD8(pd + 0x4d4u) != 5) ST8(pd + 0x4d4u, 5);
+            uint32_t k = LD32(p + 0x1418u);
+            if (!(k & 0x80000000u)) ST32(p + 0x1418u, k | 0x80000000u);
+        }
+    }
     if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull) {   // (before the call: r[0] is the object)
         uint32_t ob = c->r[0], vt = ob && !(ob & 3) ? LD32(ob) : 0;
         LOG("[ART-DIAG] 4b6e94 obj %x a1 %u a2 %u a3 %u state(b5)=%u act %04x:%04x\n", ob, c->r[1], c->r[2], c->r[3],
@@ -480,6 +500,18 @@ static void art_vt_call(Cpu *c) {
     fnhook_call_original(c, 0x4b6e94u);
 }
 static void art_set_call(Cpu *c) {
+    // While the Absolute Evade is the current action, the action-update handler ends it every frame with
+    // set(pl, 1, 0) (back to standing). Swallow exactly that call, so the evade keeps playing: the physics part of
+    // the update has already run by the time this is reached, so nothing else is lost. Any other set passes.
+    uint32_t pl = c->r[0];
+    if (pl && !(pl & 3) && (c->r[1] & 0xffffu) == 1u && (c->r[2] & 0xffffu) == 0u) {
+        uint16_t st = LD16(pl + 0x2506u), no = LD16(pl + 0x250au);
+        bool in_evade = st == 0x4000u || (st == 1u && no == 0x2du);
+        if (in_evade) {
+            LOG("[ART-DIAG] swallow set->0001:000 (act %04x:%03u)\n", st, no);
+            return;
+        }
+    }
     if (g_evade_at && plat_now_ns() - g_evade_at < 500000000ull)
         LOG("[ART-DIAG] 4831e0 set: pl %x lr %x act %04x:%04x\n", c->r[0], c->r[14],
             c->r[0] && !(c->r[0] & 3) ? (unsigned)LD16(c->r[0] + 0x2506) : 0u,
