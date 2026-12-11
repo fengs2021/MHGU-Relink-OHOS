@@ -442,3 +442,18 @@ cat ../build/mhgu/sync-0220/commit-profile.tsv            # 逐提交冲突画�
 5. 装机后**抓设备日志验证特征**（如 ART-DIAG 应为 0），再让用户测。绝不在没验证特征前让用户反复试。
 
 另：hdc.exe 是 Windows 程序，install -r / file recv 的**本地路径必须给 Windows 路径**（D:\...），给 /mnt/d/... 会拼出 D:\...\/mnt/d/... 而报 no such file。file recv 远端路径用 /data/app/el2/100/base/com.mhgu.relink.ohos/haps/entry/files/mhgu.log（日志名是 mhgu.log，不是 log.txt）。
+
+
+## 14. 扳机键 ZL/ZR 松手卡死根因与修复（2026-12-11）
+
+现象：LT/RT 第一次 engage 后永远不 release（日志 20 秒无 release），ZL/ZR 卡死。
+
+查证（NX2Harmony 权威参考 backends/KSA/native-harmonyos/ohos/frontend_gamepad_ohos.c + 鸿蒙 GameControllerKit 官方文档）：
+- 鸿蒙官方手柄走 GameControllerKit（\`libohgame_controller.z.so\`），扳机**同时注册 ButtonInputMonitor（数字 DOWN/UP）和 AxisInputMonitor（模拟值）**。
+- 我们的 \`ohos/native-bridge/ohos_gamepad.cpp\` 已经是同款 NX2 风格：cb_zl/cb_zr 数字监听写 SDL 虚拟轴 4/5（DOWN=32767/UP=0），on_axis 的 trigger 分支也写同一根轴。
+- **根因**：两个源写同一虚拟轴打架——数字 UP 写 0 后，轴监听把松手后仍卡在 32767 的模拟值写回来，覆盖 0，于是 host_input 读到的一直是 32767，lt_held 永远释放不了。
+- **修复**：加 g_zl_digital/g_zr_digital 标记——一旦该扳机收到过数字按钮事件，轴监听就不再写该虚拟轴；数字按钮全权负责按下/松开。没有数字监听的手柄仍走轴（兼容）。
+
+构建注意：ohos_gamepad.cpp 的构建副本在 \`/root/build/mhgu-ohos/ohos_gamepad.cpp\`（不是仓库），需先 cp 同步再用 \`rebuild_panel.sh\` 里的 clang++ 命令单独编 \`ohos_gamepad.o\`，然后 relink_core_sync.sh → stage_split2.sh → build_hap_fast.sh。原 .o 是 12-10 的旧文件，rebuild-safe.sh 不管它。
+
+教训：SDL3 3.4.18 没有 OHOS joystick 后端，手柄靠 native-bridge 的 GameControllerKit 实现，不在 runtime/ 里，rebuild-safe.sh 的 rsync 不会碰它。改手柄逻辑必须走 rebuild_panel.sh 那条链。
