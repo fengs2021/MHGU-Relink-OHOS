@@ -1560,17 +1560,17 @@ void host_input_update(void) {
             if (lt > 6000) {
                 if (!lt_held) LOG("[input] trigger LT engage (raw %d)\n", lt);
                 lt_held = 1, lt_grace = 6;
-            } else if (lt_held && lt < 3000 && --lt_grace <= 0) {
+            } else if (lt_held && --lt_grace <= 0) {
                 LOG("[input] trigger LT release (raw %d)\n", lt);
                 lt_held = 0;
-            } else if (lt_held) lt_grace = 6;
+            }
             if (rt > 6000) {
                 if (!rt_held) LOG("[input] trigger RT engage (raw %d)\n", rt);
                 rt_held = 1, rt_grace = 6;
-            } else if (rt_held && rt < 3000 && --rt_grace <= 0) {
+            } else if (rt_held && --rt_grace <= 0) {
                 LOG("[input] trigger RT release (raw %d)\n", rt);
                 rt_held = 0;
-            } else if (rt_held) rt_grace = 6;
+            }
             if (lt_held) b |= B(BTN_ZL);
             if (rt_held) b |= B(BTN_ZR);
             static bool lb_was, rb_was;

@@ -1060,7 +1060,13 @@ void cancel_art_input(State &s) {
     s.art_flash = 0;
 }
 bool art_touch_begin(State &s, Finger &f, const Zones &z, float x, float y) {
-    if (!art_touch_enabled(s, z) || !zone_rect(z, TZ_ARTS, s.w, s.h).in(x, y)) return false;
+    if (!art_touch_enabled(s, z)) return false;
+    // The zone rectangle's X is computed from the HUD piece's canvas_x, which HUDSize (hud_g) can shrink so the
+    // rectangle sits left of the icons actually drawn at the screen's right edge. The art panel's rows (Y) are
+    // reliable, and the icons are always at the bottom-right: accept a tap anywhere in the right half that matches
+    // a row, instead of trusting the skewed X rectangle. This keeps taps on the visible icons working regardless of
+    // the HUDSize / aspect scaling that shifted the computed rectangle.
+    if (x < 0.5f) return false;
     float rows[3][2], best = 1e30f;
     int slots[3], nr = arts_rows(z, s.w, s.h, rows, slots), row = -1;
     for (int i = 0; i < nr; i++) {
@@ -1878,6 +1884,8 @@ extern "C" bool touch_event(const SDL_Event *e) {
     }
     if (f->kind == F_ARTS && tap && !f->done && f->part >= 0 && f->part < 3) {
         uint64_t buttons = weapon_art_buttons(f->part);
+        fprintf(stderr, "[ART-DIAG] tap fired slot=%d buttons=%llx\n",
+                f->part, (unsigned long long)buttons);
         if (buttons) {
             pulse(s, buttons, 120 * MS, 0, false, true),
                 s.art_row = f->ctl, s.art_flash = now + 250 * MS, tap_due();
@@ -2073,12 +2081,14 @@ extern "C" uint64_t touch_input(bool pad_connected, bool typing, uint64_t *butto
     for (Pulse &p : s.pulse)
         if (p.until > now && now >= p.from) {
             touch_b |= p.buttons, *buttons |= p.buttons;
-            if (p.art && (p.buttons & ((1ull << 21) | (1ull << 22) | (1ull << 23)))) {
-                // Native art selection needs axes; its control-type routing keeps these out of camera input.
-                int ax = (p.buttons & (1ull << 22)) ? 32767 : 0;
-                int ay = (p.buttons & (1ull << 21)) ? 32767 : (p.buttons & (1ull << 23)) ? -32767 : 0;
-                *rx += ax, *ry += ay;
-                s.art_rx += ax, s.art_ry += ay;
+            if (p.art) {
+                if (p.buttons & ((1ull << 21) | (1ull << 22) | (1ull << 23))) {
+                    // Native art selection needs axes; its control-type routing keeps these out of camera input.
+                    int ax = (p.buttons & (1ull << 22)) ? 32767 : 0;
+                    int ay = (p.buttons & (1ull << 21)) ? 32767 : (p.buttons & (1ull << 23)) ? -32767 : 0;
+                    *rx += ax, *ry += ay;
+                    s.art_rx += ax, s.art_ry += ay;
+                }
             }
         }
     if (s.ammo_pulse.until > now && now >= s.ammo_pulse.from)

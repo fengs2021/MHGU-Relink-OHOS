@@ -308,6 +308,17 @@ static void mb_update(Cpu *c) {
         }
     }
     fnhook_call_next(c, FN_MB_UPDATE);
+    // [ART-DIAG] unconditional, throttled: the button word the ENGINE actually receives, while an art request is live.
+    {
+        static uint64_t diag_ns;
+        uint32_t areq = sane(g_player) ? LD32(g_player + 0x143cu) & 7u : 0;
+        if (areq && plat_now_ns() - diag_ns > 40000000ull) {
+            diag_ns = plat_now_ns();
+            fprintf(stderr, "[ART-DIAG] engine mb1 out=%08x cur=%08x areq=%x stick l=%d,%d\n",
+                    g_out[0], sane(sp) ? LD32(sp + MB1_OFF + 4) : 0, areq,
+                    sane(g_player) ? LD32(g_player + 0x1450u) : 0, 0);
+        }
+    }
     if (g_log && first) {
         LOG("[actions] f%llu %s w%d mb1 in %08x out %08x cur %08x | mb2 in %08x out %08x cur %08x | act %llx v%d st %x:%x lock %x bar %x\n",
             (unsigned long long)g_frame, input_view_context(), g_weapon_pub, g_in[0], g_out[0], LD32(mb + 4), g_in[1],
