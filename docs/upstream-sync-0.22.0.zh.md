@@ -426,3 +426,19 @@ cat ../build/mhgu/sync-0220/commit-profile.tsv            # 逐提交冲突画�
 - 待办（跟踪复活时要一起看）：`fs.c` 的 `config_dirty.txt` 每次提交都追加一行，长期使用会无限增长。
 
 如果想帮复现：设置 → 图形 → 关掉 “No page write tracking”，玩到崩，把 `mhgu-log.txt` 发我（现在每行有时间戳）。
+
+
+## 13. 构建闸门教训：改源码后必须重新 rsync（2026-12-11）
+
+连续多次"改了没生效"的根因：rebuild-safe.sh 第 12 行 `rsync -a $WS/MHGU-Relink/runtime/ $B/runtime/` 只在跑脚本时同步一次。若改了仓库源码后**没有重跑 rebuild-safe.sh**，或在它之后又改了源码就直接 stage-libs + build_hap_fast，构建树 /root/build/relink/runtime/ 仍是旧源码，编出的 .o 和 libmhgucore.so 全是旧的——HAP 看着是新的（时间戳/md5 变），里面跑的还是老逻辑。
+
+铁证：诊断版日志里仍有已删除的 [ART-DIAG]；查时间戳发现仓库 touch.cpp 13:21、同步树 touch.cpp 13:04（旧）、runtime_touch.o 13:05。上次同类事故见 0771e61。
+
+**强制流程（每次改 runtime 源码后）**：
+1. 先 `rsync -a $WS/MHGU-Relink/runtime/ /root/build/relink/runtime/`（或确保重跑 rebuild-safe.sh 且在它之后再无源码改动）；
+2. `bash /root/build/mhgu-ohos/rebuild-safe.sh`；
+3. **验证特征值**：`stat` 对比同步树源码与仓库 mtime 一致；对象 .o mtime > 源码；`strings -a libmhgucore.so | grep <本次改动的特征串>` 必须命中/消失；
+4. stage-libs → build_hap_fast → 签名 → install；
+5. 装机后**抓设备日志验证特征**（如 ART-DIAG 应为 0），再让用户测。绝不在没验证特征前让用户反复试。
+
+另：hdc.exe 是 Windows 程序，install -r / file recv 的**本地路径必须给 Windows 路径**（D:\...），给 /mnt/d/... 会拼出 D:\...\/mnt/d/... 而报 no such file。file recv 远端路径用 /data/app/el2/100/base/com.mhgu.relink.ohos/haps/entry/files/mhgu.log（日志名是 mhgu.log，不是 log.txt）。
