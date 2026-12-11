@@ -180,7 +180,14 @@ static void frame(Cpu *c) {
             uint16_t st = LD16(pl + 0x2506);
             if (st == 0x4000) {
                 float x = LDF(pl + 0x40), z = LDF(pl + 0x48);
-                if (!run++) sx = x, sz = z, LOG("[ART-DIAG] evade start %.0f %.0f\n", x, z);
+                if (!run++) {
+                    sx = x, sz = z;
+                    LOG("[ART-DIAG] evade start %.0f %.0f\n", x, z);
+                    char buf[520]; int n = 0;   // (the action state block: frame counts, table id, ...)
+                    for (uint32_t o = 0x2480; o < 0x2560 && n < (int)sizeof buf - 12; o += 4)
+                        n += snprintf(buf + n, sizeof buf - (size_t)n, "%x:", (unsigned)LD32(pl + o));
+                    LOG("[ART-DIAG] state block +2480.. %s\n", buf);
+                }
                 else if (run % 10 == 1)
                     LOG("[ART-DIAG] evade f%d pos %.0f %.0f moved %.0f\n", run, x, z, sqrtf((x-sx)*(x-sx)+(z-sz)*(z-sz)));
             } else if (run) {
@@ -434,15 +441,6 @@ static void emtrace_do_action(Cpu *c) {
             (double)(now - g_evade_ns) / 1e6, c->r[14]);
     }
     fnhook_call_original(c, FN_DO_ACTION_P);
-    if (st == 0x4000) {   // after the game started the evade: its action state block (frame counts live here)
-        uint32_t pl = c->r[0];
-        if (pl >= 0x08000000u && pl < 0xF0000000u && !(pl & 3)) {
-            char buf[400]; int n = 0;
-            for (uint32_t o = 0x2480; o < 0x2560 && n < (int)sizeof buf - 12; o += 4)
-                n += snprintf(buf + n, sizeof buf - (size_t)n, "%x:", (unsigned)LD32(pl + o));
-            LOG("[ART-DIAG] evade state block +2480.. %s\n", buf);
-        }
-    }
 }
 
 void emtrace_init(void) {
