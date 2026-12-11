@@ -103,6 +103,8 @@ static volatile bool g_dash_zr;
 // make it R + X + A, also when R is held and X + A comes). The class mappers then read the bit: the Lance's raises its
 // charge key (0x13775ac), the Hammer's another (0x136f48c). The next update clears bits 1..12 (0x47d524).
 #define FN_REQ_CLEAR   0x485ec4u  // (player, request) clear a request bit
+#define FN_PL_NO_INPUT 0x47ecccu // (player) the input copies wiped while the hunt takes no input (as PC 0.21.x)
+#define PL_NO_INPUT_LR 0x4a7b80u // (its call in the hunter's update)
 #define REQ_CLEAR_WIPE_LR 0x47ee08u  // (the call in the input wipe: the hunt takes no input now)
 #define FN_QUEST_STATE 0x5a5ed0u  // (quest, kind) 1: the quest's state +0x50 is of that kind
 #define G_QUEST        0x1a38d28u // GOT entry: *quest (as the update reads it)
@@ -178,7 +180,7 @@ void input_view_status(void) {
 // ---- context and weapon
 static void player_update(Cpu *c) {
     uint32_t pl = c->r[0];
-    g_wiped = 0;  // (once a frame, before the hunter's update: a wipe from the last one is spent)
+    // (the wipe marker is spent in pl_no_input, as PC does: clearing it here would race the update)
     if (sane(pl) && call(c, FN_PL_IS_LOCAL, pl, 0, 0) == 1) {
         g_pl_frame = g_frame;
         g_player = pl, g_act_st = LD16(pl + PL_ACT_ST), g_act_no = LD16(pl + PL_ACT_NO);
@@ -203,6 +205,14 @@ static uint64_t g_rxa_frame;   // frame of a pending ChordRXA press (0: none)
 static void req_clear(Cpu *c) {
     if (c->r[14] == REQ_CLEAR_WIPE_LR) g_wiped = c->r[0];
     fnhook_call_next(c, FN_REQ_CLEAR);
+}
+// The "no input" update (present in PC 0.21.x, dropped on this branch): the wipe marker is spent here, at the same
+// point the original code decides the hunt takes no input, rather than once a frame in the frame hook. That ordering
+// is what ChordRXA and the sheathe rely on. (HunterArtKeys is not carried over: it needs the ACT_ART1..3 entries of
+// the action enum, whose numbering differs on this branch.)
+static void pl_no_input(Cpu *c) {
+    g_wiped = 0;
+    fnhook_call_next(c, FN_PL_NO_INPUT);
 }
 static void chord_rxa(Cpu *c, uint32_t pl) {
     bool fresh = g_frame - g_rxa_frame <= 1;
@@ -491,7 +501,8 @@ void input_view_apply(void) {
     }
     fnhook_set_outer(FN_TOWN_PAD, hle_register("inputview:town_pad", town_pad));
     fnhook_set_outer(FN_PL_INPUT, hle_register("inputview:pl_input", pl_input));
-    fnhook_set_outer(FN_REQ_CLEAR, hle_register("inputview:req_clear", req_clear));  // (the input wipe: ChordRXA/Sheathe stand down then)
+    fnhook_set_outer(FN_REQ_CLEAR, hle_register("inputview:req_clear", req_clear));
+    fnhook_set_outer(FN_PL_NO_INPUT, hle_register("inputview:pl_no_input", pl_no_input));  // (the input wipe: ChordRXA/Sheathe stand down then)
     g_hooked = true;
     LOG("[actions] translators hooked\n");
 }
