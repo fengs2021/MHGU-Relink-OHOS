@@ -219,14 +219,16 @@ static void chord_rxa(Cpu *c, uint32_t pl) {
 static uint32_t g_art_req_prev;  // (the ART_REQ bits of the last update, for the rising-edge probe below)
 static int g_art_dir_frames;     // frames left of an art-direction probe run
 static _Atomic unsigned g_art_edge_seq;         // +1 per art request while a stick direction is held (host_input acts)
-static _Atomic uint64_t g_art_edge_until_ns;    // (the blackout offer expires: the moment has passed)
-// True once per art request that arrived with a stick direction already held: the caller (host_input.c) blacks the
-// left stick out for one frame, and the game's own stick->direction press rises while the art pose waits for it.
+static _Atomic uint64_t g_art_edge_until_ns;    // (the blackout window ends: sticks restore, and the press is fresh)
+// True while the blackout window of the newest art request is open (30 ms from the request): the caller (host_input.c)
+// keeps the left stick axes at zero for the whole window. Host frames are denser than game updates, so a fixed frame
+// count fell between two game updates and the game never saw the zero; a 30 ms window always covers one, and the
+// stick-to-direction press rises on the first update after it. The window also outlives the trigger frame: the art
+// pose (0002:13-style hold) appears a few updates after the request, and the press is there when it starts looking.
 int input_view_art_edge(unsigned *seen) {
     unsigned s = atomic_load(&g_art_edge_seq);
-    if (s == *seen || plat_now_ns() > atomic_load(&g_art_edge_until_ns)) return 0;
-    *seen = s;
-    return 1;
+    if (s != *seen) { *seen = s; return 1; }
+    return plat_now_ns() <= atomic_load(&g_art_edge_until_ns);
 }
 static void pl_input(Cpu *c) {
     uint32_t pl = c->r[0];
@@ -241,8 +243,10 @@ static void pl_input(Cpu *c) {
             uint64_t bb;
             int32_t st[4];
             input_get(&bb, st);
-            LOG("[art] request %x: game sticks lx %d ly %d rx %d ry %d, act %04x:%u\n", req, st[0], st[1], st[2], st[3],
-                LD16(pl + PL_ACT_ST), LD16(pl + PL_ACT_NO));
+            int n = req & 1 ? 0 : req & 2 ? 1 : 2;  // (the requested slot: its gauge must be full for the art to start)
+            LOG("[art] request %x (slot %d gauge %u/%u): game sticks lx %d ly %d rx %d ry %d, act %04x:%u\n", req, n,
+                LD16(pl + 0x2758u + 2 * (unsigned)n), LD16(pl + 0x275eu + 2 * (unsigned)n),
+                st[0], st[1], st[2], st[3], LD16(pl + PL_ACT_ST), LD16(pl + PL_ACT_NO));
             g_art_dir_frames = 150;
             // A Hunter Art whose direction comes from the left stick waits for a fresh direction PRESS; a player who
             // was already walking into the direction only has it held (no new edge), and the art flashes in place.
@@ -250,7 +254,7 @@ static void pl_input(Cpu *c) {
             // stick->direction bits then rise while the art pose is waiting, and the evade goes there.
             if (st[0] * st[0] + st[1] * st[1] > 20000LL * 20000) {
                 atomic_store(&g_art_edge_seq, atomic_load(&g_art_edge_seq) + 1);
-                atomic_store(&g_art_edge_until_ns, plat_now_ns() + 300000000ull);
+                atomic_store(&g_art_edge_until_ns, plat_now_ns() + 30000000ull);  // (30 ms: >= one game update)
             }
         }
         g_art_req_prev = req;

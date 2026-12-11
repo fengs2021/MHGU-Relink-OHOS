@@ -15,7 +15,8 @@ void input_view_hunt_menu_reset(void); // (the host, when no hunt is running: a 
 bool input_view_menu_cancel(bool pad_b);  // the menus' Cancel is held (game thread): MenuCancel's binding while the layer has the menus, else pad_b
 void input_view_status(void);        // log the layer's state (control command "actstat")
 uint32_t input_view_window_press(uint32_t press);  // (game thread, gen.py PATCHES 0x47d574) the virtual WeaponR bit as the real R-r
-// True once per Hunter Art that arrived while a stick direction was already held: the art waits for a fresh direction
-// press, so the caller blacks the left stick out for one frame and lets it rise again (Absolute Evade's direction).
+// True while the newest Hunter Art request's blackout window is open (30 ms from the request, refreshed per call):
+// the caller holds the left stick axes at zero for the whole window, so the game's stick-to-direction press rises
+// (Absolute Evade's direction) even when the player was already walking into it.
 int input_view_art_edge(unsigned *seen);
 uint32_t input_view_weapon_held(uint32_t pl, uint32_t held);  // (game thread, gen.py PATCHES f_47e774) held, R-role = WeaponR with the weapon out

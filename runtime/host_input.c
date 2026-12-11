@@ -1711,12 +1711,10 @@ void host_input_update(void) {
     // the left stick out for this one frame, so the axes rise again on the next and the game's own stick-to-direction
     // press fires while the art pose is waiting (input_view.c asks for this; Absolute Evade's direction).
     static unsigned art_edge_seen;
-    static int art_blackout_frames;
-    if (input_view_art_edge(&art_edge_seen)) art_blackout_frames = 3;  // (host frames; a game update is 1-2 of them)
-    if (art_blackout_frames > 0) {
-        LOG("[art] blackout frame %d left (lx %d ly %d -> zeroed)\n", art_blackout_frames, lx, ly);
-        lx = 0, ly = 0;
-        art_blackout_frames--;
-    }
+    static bool art_blackout_was;
+    bool art_blackout = input_view_art_edge(&art_edge_seen);
+    if (art_blackout != art_blackout_was) LOG("[art] blackout %s (lx %d ly %d)\n", art_blackout ? "start" : "end", lx, ly);
+    if (art_blackout) lx = 0, ly = 0;  // (the game's stick-to-direction press rises when the window closes)
+    art_blackout_was = art_blackout;
     input_set(b, clamp_axis(lx), clamp_axis(ly), clamp_axis(rx), clamp_axis(ry));
 }
