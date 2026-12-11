@@ -459,6 +459,18 @@ static void emtrace_do_action(Cpu *c) {
     fnhook_call_original(c, FN_DO_ACTION_P);
 }
 
+// [ART-DIAG] f_4b6f68 is the action update: its 2nd argument picks the branch (r1 == 1 versus the L_4b7028 path),
+// and a restored r9 != 0 sends it to the "back to idle" tail regardless of the other checks.
+static void art_update(Cpu *c) {
+    uint32_t a0 = c->r[0], a1 = c->r[1], a2 = c->r[2], a3 = c->r[3];
+    bool art = a0 && !(a0 & 3) && LD16(a0 + 0x2506u) == 0x4000u;
+    fnhook_call_original(c, 0x4b6f68u);
+    if (art && g_evade_at && plat_now_ns() - g_evade_at < 400000000ull)
+        LOG("[ART-DIAG] 4b6f68 in a0 %x a1 %u a2 %u a3 %u -> act now %04x:%04x\n", a0, a1, a2, a3,
+            a0 && !(a0 & 3) ? (unsigned)LD16(a0 + 0x2506u) : 0u,
+            a0 && !(a0 & 3) ? (unsigned)LD16(a0 + 0x250au) : 0u);
+}
+
 void emtrace_init(void) {
     const char *e = getenv("MHGU_EMTRACE");
     const char *z = getenv("MHGU_EMTRACE_ZAKO");
@@ -470,6 +482,7 @@ void emtrace_init(void) {
     // in the settings menu: always install the (cheap) frame hook and let the frame decide each pass.
     if ((!e || !*e || !(g_level = atoi(e))) && !g_zako && !g_art_full && !config_live_art_gauges_full()) return;
     fnhook_set(FN_FRAME, hle_register("emtrace:frame", frame));
+    fnhook_set(0x4b6f68u, hle_register("emtrace:art_update", art_update));
     fnhook_set(FN_SET_ACTION, hle_register("emtrace:set_action", set_action));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0x271a40u, hle_register("emtrace:motion", motion));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0xb54640u, hle_register("emtrace:set_motion", set_motion));
