@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "platform.h"
 #include <errno.h>
 #include <pthread.h>
 #include <sys/stat.h>
@@ -267,6 +268,7 @@ struct CoreStartArgs { char files[1024]; char game[1024]; };
    ArkUI keeps pumping events (a blocking UI thread is an ANR, which the system kills). */
 static void *core_main_thread(void *arg) {
     CoreStartArgs *a = (CoreStartArgs *)arg;
+    plat_affinity_set_full();  // the app runtime parks the process on the little cores; the guest threads then inherit that mask
     char *argv[3] = {(char *)"mhgurecomp", a->game, NULL};
     LOG("main thread: entering main()");
     int rc = main(2, argv);

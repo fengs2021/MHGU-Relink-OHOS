@@ -188,6 +188,17 @@ void rt_unwind_point(void) {
 
 static void *thread_main(void *arg) {
     KThread *t = arg;
+    // the main tick (core 3) is the interactive one: the framework puts it on the big cores
+    plat_qos_set(t->core >= 3 ? 5 : (t->prio >= 0 && t->prio < 28 ? 3 : 2));
+    plat_affinity_guest(t->core, t->prio);
+    {   // one line per guest thread: what the game asked for (its ideal core and priority)
+        static int logged;
+        if (logged < 48) {
+            logged++;
+            LOG("[thread] core %d prio %d -> %s\n", t->core, t->prio,
+                t->core >= 3 ? "big" : (t->prio >= 0 && t->prio <= 44 ? "big" : "little"));
+        }
+    }
     t_cur = t;
     crash_handler_install();
     if (!setjmp(t->unwind)) guest_call(&t->cpu, t->entry);
@@ -240,10 +251,12 @@ static void thread_start(KThread *t) {
 }
 
 KThread *kernel_create_main_thread(uint32_t entry, uint32_t stack_size, int prio) {
+
     stack_size = (stack_size + 0xFFFF) & ~0xFFFFu;
     uint32_t stack = STACK_BASE + STACK_SIZE - stack_size;
     region_add(stack, stack_size, 0xB, 3);
-    KThread *t = thread_new(entry, 0, stack + stack_size, prio, 0);
+    // the main tick is the most important thread: core 3 = the big cluster
+    KThread *t = thread_new(entry, 0, stack + stack_size, prio, 3);
     t->handle = kernel_new_handle(&t->obj);
     return t;
 }
@@ -821,6 +834,7 @@ static void *dump_threads(void *arg) {
 }
 
 void kernel_init(void) {
+    plat_affinity_init();
     if (getenv("MHGU_DUMP_THREADS")) {
         pthread_t th;
         pthread_create(&th, NULL, dump_threads, (void *)(intptr_t)atoi(getenv("MHGU_DUMP_THREADS")));
