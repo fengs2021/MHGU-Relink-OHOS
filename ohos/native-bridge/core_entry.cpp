@@ -374,8 +374,8 @@ extern "C" int core_start(const char *files, const char *game, const char *confi
             setenv("MHGU_AUTO_ART", "1", 1);
             LOG("test mode: control=%s", ctl);
         }
-#endif
     }
+#endif
     /* ---- direct-read mode ----------------------------------------------------------------
        The launcher passes the player's REAL folders (game + config) and sets MHGU_DIRECT=1.
        Then nothing is mirrored into the sandbox: the config .ini, Saves/, mods/ and the game
