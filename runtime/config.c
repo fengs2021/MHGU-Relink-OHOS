@@ -510,11 +510,6 @@ static const char DEFAULT_INI[] =
     "; Default: 39 (the game's own)\n"
     "RightStickDeadzone = 39\n"
     "\n"
-    "; Keep the three Hunter Art gauges full (testing the arts: an art with an empty gauge is not used at all,\n"
-    "; the request rises but the art does not start)\n"
-    "; Default: Off\n"
-    "ArtGaugesFull = Off\n"
-    "\n"
     "; Confirm button in the settings menu (F1, or Minus + Plus on a controller). The game's own menus are unchanged.\n"
     "; Original, South (bottom button), East (right button)\n"
     "; Default: Original\n"
@@ -1252,7 +1247,6 @@ const ConfigSetting g_settings[] = {
     {"Controls", "RightStickDeadzone", SET_INT, F(stick_deadzone[1]), 0, 0, 90, NULL, NULL, false, ERR_MISC},
     {"Controls", "MenuConfirm", SET_CHOICE, F(menu_confirm), 0, 0, 0, "Original,South,East", NULL, false, ERR_CONFIRM},
     ON_OFF("Controls", "BackgroundInput", background_input, false),
-    ON_OFF("Controls", "ArtGaugesFull", art_gauges_full, false),
     ON_OFF("Controls", "KeyboardPrompts", kbm_prompts, false),
     {"Controls", "PromptIcons", SET_CHOICE, F(prompt_icons), 0, 0, 0, "Switch,Xbox,PlayStation", NULL, false, ERR_ICONS},
     ON_OFF("Controls", "MenuChord", menu_chord, false),

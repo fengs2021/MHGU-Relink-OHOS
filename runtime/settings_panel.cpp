@@ -615,7 +615,6 @@ bool equal(const Config &a, const Config &b) {
     SAME(face_buttons);
     SAME(stick_deadzone[0]);
     SAME(stick_deadzone[1]);
-    SAME(art_gauges_full);
     SAME(kbm_prompts);
     SAME(prompt_icons);
     SAME(ldn_port);
@@ -2309,7 +2308,6 @@ void reset_section() {
     case 4:  // Online
         c.stick_deadzone[0] = f.stick_deadzone[0];
         c.stick_deadzone[1] = f.stick_deadzone[1];
-        c.art_gauges_full = f.art_gauges_full;
         c.ldn_port = f.ldn_port;
         SDL_strlcpy(c.ldn_join, f.ldn_join, sizeof c.ldn_join);
         SDL_strlcpy(c.ldn_server, f.ldn_server, sizeof c.ldn_server);
@@ -2937,9 +2935,7 @@ void picture_rows(std::vector<Row> &r) {
     r.back().help = tr("How far the left stick (moving) has to be tilted before the game sees it, in percent of a full tilt. Lower lets small tilts count. Too low and a stick that doesn't rest exactly in the middle moves the hunter by itself");
     number(r, "stick.right", "Right stick dead zone (%)", &c.stick_deadzone[1], (int)lo("RightStickDeadzone"),
            (int)hi("RightStickDeadzone"), 1, ini("RightStickDeadzone"));
-    add_bool(r, "artgauges", "Full Hunter Art gauges", &c.art_gauges_full, ini("ArtGaugesFull"));
-    r.back().help = tr("Keeps the three Hunter Art gauges full, so an art can be used right away (testing: an art with an empty gauge is not used at all)");
-    r.back().help = tr("The same for the right stick (the camera)");
+
     add_choice(r, "upscalefilter", tr("Upscale filter"), c.upscale_filter ? 1 : 0, {tr("Smooth"), tr("Sharp (nearest)")},
                [](int v) { c.upscale_filter = v; }, ini("UpscaleFilter"));
     r.back().help = tr("How a 3D picture below 100% is scaled up to the screen: Smooth blends its pixels; Sharp keeps each one a crisp block, as in the MH4U port. Not used while FSR runs.");
