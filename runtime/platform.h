@@ -36,6 +36,13 @@ ssize_t plat_pread(int fd, void *buf, size_t n, off_t off);
 #endif
 enum { PLAT_PROT_NONE = 0, PLAT_PROT_READ = 1, PLAT_PROT_RW = 3 };
 int plat_protect(uint64_t host_addr, uint64_t size, int prot);
+// CPU-cluster affinity (plat_affinity.c): little/mid/big clusters probed from cpufreq.
+void plat_affinity_init(void);
+void plat_affinity_apply_current(int cls);  // cls: 0=little 1=mid 2=big
+void plat_affinity_guest(int core, int prio);  // map a guest (Switch) core/priority pair
+void plat_affinity_set_full(void);  // release the calling thread to every online cpu
+void plat_qos_set(int level);  // the system's QoS for this thread (0 background .. 5 user-interactive)
+
 #define PLAT_PAGE 0x1000ull
 // Pages of host [addr, addr+size) inside the window written since the last call for them (the tracking is reset):
 // their host addresses into pages (at most max; a full array means "maybe more": treat all as written), *page = the

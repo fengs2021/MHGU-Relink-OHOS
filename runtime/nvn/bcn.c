@@ -104,6 +104,8 @@ static struct {
 
 static void *bcn_worker(void *unused) {
     (void)unused;
+    plat_affinity_apply_current(1);  // texture decode workers: mid cluster
+    plat_qos_set(1);                  // utility QoS: they may run on the small cores
     uint64_t seen = 0;
     pthread_mutex_lock(&P.mu);
     for (;;) {
