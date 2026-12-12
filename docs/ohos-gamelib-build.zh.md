@@ -83,3 +83,65 @@ comm -23 /tmp/u.txt /tmp/d.txt
 
 原始库备份：`/root/build/mhgu-ohos/libmhgugame.so.bak-before-ohos-rebuild`
 （本文件写作时，装机版用的已是用 OHOS 工具链重编的库）。
+
+## 正式版 / 测试版双包编译流程（2026-12-12 定稿）
+
+两个包共存：正式版 `com.mhgu.relink.ohos`（桌面 MHGU OM，无测试模式）+ 测试版
+`com.mhgu.relink.ohos.test`（桌面 MHGU Test，带自动测试循环）。构建系统保证各自
+的二进制自动正确，不需要手工改任何文件。
+
+### 正式版
+
+```bash
+cd /mnt/d/Users/liqih/Documents/deepseek-harness/default-workspace
+bash scripts/mhgu-build.sh
+# 产物 build/mhgu/ohos-port/MHGU-Recomp-OHOS-unsigned.hap（bundleName .ohos）
+```
+
+mhgu-build 内部自动给 relink_core_sync.sh 传 `MHGU_NO_TESTMODE=1`：core_entry.cpp
+的 test mode 块（#ifndef MHGU_NO_TESTMODE 包裹）被编译剔除——正常版二进制里没有
+测试模式逻辑，沙箱里放任何 control.txt 都不会触发自动进任务。
+
+### 测试版
+
+```bash
+MHGU_HAP_TEST=1 bash /root/build/mhgu-ohos/build_hap_fast.sh
+# 产物 build/mhgu/ohos-port/MHGU-Recomp-OHOS-test-unsigned.hap（bundleName .test）
+```
+
+build_hap_fast 的 test 分支自动完成三件事：
+1. `MHGU_NO_TESTMODE=0` 重编 core（测试模式回来）；
+2. 把新编的 libmhgucore.so 复制进打包树（**必须**——否则打进的是上次 normal 构建的
+   旧库，测试版里没有测试模式）；
+3. sed bundleName（...test）与桌面名（MHGU Test）。
+
+### 签名（HapSign）
+
+HapSign 按 --serial 对应设备**最近安装应用的调试授权**选 bundle，不看输入 hap 内容
+（--bundle-name 也覆盖不了）。因此签哪个 bundle，就先在手机上 install 对应 bundle 的
+任意有效 signed 包激活授权，然后再签。
+
+- Wi-Fi serial：`192.168.2.247:45957`；USB serial：`5XM0226714007611`。
+- 驱动脚本一律用**正斜杠**路径（反斜杠会被上层工具链吃掉）。
+- 产物：`C:/Users/<user>/AppData/Local/HapSign/signed_haps/<输入名>_signed.hap`，
+  该目录只保留最新一份——**签完立刻复制走**。
+
+### 装机与配置
+
+- `hdc -t <serial> install -r <signed.hap>`。
+- 正常包装完删除 `files/control.txt`（纯游玩）。
+- 测试包写入**非空** `files/control.txt`（0 字节也触发 test mode 的坑已用 st_size>0
+  防住，但习惯上写一行内容）。
+
+### 包内验证（交付前）
+
+```python
+import zipfile, re
+z = zipfile.ZipFile('<hap>')
+d = z.read('module.json').decode()
+print(set(re.findall(r'com\.mhgu\.relink[.a-z]*', d)))   # bundleName
+lib = z.read('libs/arm64-v8a/libmhgucore.so')
+print(lib.count(b'test mode: control='))                   # 测试版应 >=1，正式版应 0
+```
+
+对 hap 的二进制 grep 不可靠（zip 压缩数据），一律走 zipfile 解析。
