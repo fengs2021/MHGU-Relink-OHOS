@@ -14,7 +14,6 @@ static volatile uint64_t g_buttons;
 static volatile int32_t g_sticks[4];  // lx, ly, rx, ry (-32767..32767, y up)
 // A direction an art's own start implies, held while the art plays (hle/emtrace.c pins the action so it is not
 // re-decided every frame; this is the movement the move expects, taken from the d-pad bit it started with).
-volatile int32_t g_art_drive[2];
 static int64_t sampling;
 // The game actions: staged by the host thread, published with the buttons (one lock), copied into the "delivered"
 // set when the game reads player 1's pad, so the buttons and the actions it latches come from the same host update.

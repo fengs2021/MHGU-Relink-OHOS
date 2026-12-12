@@ -1898,7 +1898,7 @@ extern "C" bool touch_event(const SDL_Event *e) {
     if (f->kind == F_ARTS && tap && !f->done && f->part >= 0 && f->part < 3) {
         uint64_t buttons = weapon_art_buttons(f->part);
         if (buttons) {
-            pulse(s, buttons, 500 * MS, 0, false, true),
+            pulse(s, buttons, 120 * MS, 0, false, true),
                 s.art_row = f->ctl, s.art_flash = now + 250 * MS, tap_due();
         }
     }

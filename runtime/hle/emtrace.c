@@ -43,8 +43,6 @@ static volatile int g_art_req = -1;
 // The game re-decides the hunter's action every frame from the buttons; on this port the art's d-pad press does not
 // survive into the next frame (the tap injects the bit for one pulse), so 4000:0001 is replaced by standing one frame
 // later. Keep the action it started pinned for its own duration so the move plays out.
-static uint64_t g_hold_until;
-static uint16_t g_hold_st, g_hold_no;
 void emtrace_art(int n) { g_art_req = n; }
 
 void emtrace_request(uint32_t group, uint32_t index, uint32_t mode) {
