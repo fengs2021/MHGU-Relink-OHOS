@@ -72,7 +72,7 @@ bad=$(grep -cE '^(act_|settings_panel|touch_|core_|input_view_|overlay_)' /tmp/u
 
 if [ "$SKIP_BRIDGE" = 0 ]; then
   step "3/7 recompile native-bridge (not covered by rebuild-safe)"
-  INC="-I$SDK/sysroot/usr/include -I$B/deps/out/arm64-v8a/sdl3/include"
+  INC="-I$SDK/sysroot/usr/include -I$B/runtime -I$B/deps/out/arm64-v8a/sdl3/include"
   for pair in "core_entry.cpp:core_entry.o" "ohos_gamepad.cpp:ohos_gamepad.o" "ohos_inputmethod.cpp:ohos_inputmethod.o"; do
     cpp=${pair%%:*}; obj=${pair##*:}
     $SB/clang++ --target=aarch64-linux-ohos --sysroot=$SDK/sysroot -std=c++17 -fPIC -O2 -w $INC \
