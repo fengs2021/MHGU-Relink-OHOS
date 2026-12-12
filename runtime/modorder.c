@@ -164,7 +164,7 @@ int mods_installed(ModEntry *out, int max) {
 // service never hands out symlinks here, and a link would just be unlinked, not followed).
 static bool rm_rf(const char *path) {
     struct stat st;
-    if (lstat(path, &st) != 0) return true;  // already gone: fine
+    if (stat(path, &st) != 0) return true;  // already gone: fine (no symlinks here: stat == lstat)
     if (!S_ISDIR(st.st_mode)) return unlink(path) == 0;
     DIR *d = opendir(path);
     if (!d) return false;

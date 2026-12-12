@@ -1,11 +1,10 @@
 name: Build Windows exe
 
-# Windows only: Linux and Android are built locally. Manual runs, and a tag builds the Windows archive
-# for a release page. The workflow only compiles; it never signs or uploads a keystore.
+# Windows only: Linux and Android are built locally. This workflow is MANUAL ONLY:
+# pushing a release tag must not kick off a Windows build (v0.4.1-ohos.4 tag failed on lstat).
+# The workflow only compiles; it never signs or uploads a keystore.
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*']
 
 permissions:
   contents: read
