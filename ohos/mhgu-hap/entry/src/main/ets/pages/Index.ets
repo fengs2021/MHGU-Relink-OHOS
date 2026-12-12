@@ -598,6 +598,9 @@ struct Index {
     try {
       const cp: string = this.ctx.filesDir + '/control.txt';
       const cf = fs.openSync(cp, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+      // keep the file NON-EMPTY: the native test mode requires st_size > 0, and an empty file
+      // would silently disable the auto-test loop. 'frame' just keeps the frame hook ticking.
+      fs.writeSync(cf.fd, 'frame' + '\n');
       fs.closeSync(cf);
     } catch (eC) { /* ignore */ }
   }
