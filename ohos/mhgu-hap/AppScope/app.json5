@@ -3,7 +3,7 @@
     "bundleName": "com.mhgu.relink.ohos",
     "vendor": "MHGU Relink OHOS",
     "versionCode": 1000000,
-    "versionName": "0.4.0",
+    "versionName": "0.4.1-ohos.4",
     "icon": "$media:layered_image",
     "label": "$string:app_name"
   }

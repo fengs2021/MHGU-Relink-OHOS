@@ -1,5 +1,17 @@
 # 更新日志
 
+## 0.4.1-ohos.4（2026-12-13，稳定基线 + 功耗优化）
+
+这一版把主线切换回 0.4.1-ohos.3 的稳定基线（原始游戏库，长按 A 键不再触发平地攀爬），并在其上接入：
+
+- **CPU 调度 + 系统 QoS 功耗优化**：按游戏自报的 ideal core / priority 放置线程，主 tick 进入大核，vsync 节奏线程留在小核；帧率从 30 提升到 61。
+- **触屏狩技点击恢复**：修正 OHOS 宽高比下的点击坐标。
+- **构建链修复**：签名脚本 Windows 路径、标记验证的 SIGPIPE 陷阱。
+- **移除 "Full Hunter Art gauges" 开关**：满量条改由金手指实现，游戏内不再显示该按钮。
+- **主线正式切换**：`main` 指向本基线（旧上游 main 保留在 tag `backup-main-original-upstream`）。
+
+游戏库使用原始 libmhgugame.so（md5 b341fc4c...），不是 OHOS 重编版。
+
 ## 0.4.1-ohos.1（2026-12-09，HarmonyOS NEXT 移植）
 
 这一版是 HarmonyOS NEXT（OHOS / aarch64）原生移植的阶段性成果：直读模式、两步引导、输入修复。
