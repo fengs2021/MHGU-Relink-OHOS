@@ -79,7 +79,7 @@ if [ "$SKIP_BRIDGE" = 0 ]; then
       -c "$OUT/$cpp" -o "$OUT/$obj" || fail "compile native-bridge/$cpp failed"
   done
   step "4/7 relink core with fresh bridge objects"
-  bash "$OUT/relink_core_sync.sh" > /tmp/mhgu-relink.log 2>&1; tail -3 /tmp/mhgu-relink.log; grep -q "relink rc=0" /tmp/mhgu-relink.log || fail "relink_core_sync.sh failed"
+  MHGU_NO_TESTMODE=1 bash "$OUT/relink_core_sync.sh" > /tmp/mhgu-relink.log 2>&1; tail -3 /tmp/mhgu-relink.log; grep -q "relink rc=0" /tmp/mhgu-relink.log || fail "relink_core_sync.sh failed"
 else
   step "3-4/7 skipped (--skip-bridge)"
 fi

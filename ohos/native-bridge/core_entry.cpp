@@ -357,6 +357,24 @@ extern "C" int core_start(const char *files, const char *game, const char *confi
                                       // the picked folder is read-only through the file service, so native writes
                                       // (config .tmp + rename, saves) fail there (NX2Harmony does the same).
     setenv("MHGU_DATA_DIR", g_game, 1);
+#ifndef MHGU_NO_TESTMODE
+    // Test mode (test build only): a non-empty control.txt in the files folder boots straight into
+    // quest 101 with action/log tracing and the auto-evade timer, for unattended input testing.
+    {
+        char ctl[1100];
+        struct stat sb;
+        snprintf(ctl, sizeof ctl, "%s/control.txt", g_files);
+        if (stat(ctl, &sb) == 0 && sb.st_size > 0) {
+            setenv("MHGU_CONTROL", ctl, 1);
+            setenv("MHGU_QUICKHUNT", "101", 1);
+            setenv("MHGU_LOG_MOVES", "1", 1);
+            setenv("MHGU_EMTRACE", "1", 1);
+            setenv("MHGU_CJTRACE", "1", 1);
+            setenv("MHGU_AUTO_ART", "1", 1);
+            LOG("test mode: control=%{public}s", ctl);
+        }
+    }
+#endif
     /* ---- direct-read mode ----------------------------------------------------------------
        The launcher passes the player's REAL folders (game + config) and sets MHGU_DIRECT=1.
        Then nothing is mirrored into the sandbox: the config .ini, Saves/, mods/ and the game

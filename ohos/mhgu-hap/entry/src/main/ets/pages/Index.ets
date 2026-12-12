@@ -598,6 +598,7 @@ struct Index {
     try {
       const cp: string = this.ctx.filesDir + '/control.txt';
       const cf = fs.openSync(cp, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+      fs.writeSync(cf.fd, 'frame' + '\n');  // non-empty: the test mode ignores an empty control.txt
       fs.closeSync(cf);
     } catch (eC) { /* ignore */ }
   }
