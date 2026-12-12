@@ -9,9 +9,14 @@
 #include <dlfcn.h>
 #include <math.h>
 #include <stdio.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include <unistd.h>
 #include <string.h>
 
 extern "C" int core_gamepad(int action, int idx, int val);
+extern "C" void core_gamepad_zlzr(int zl, int zr);
+extern "C" void core_gamepad_zlzr_readback(void);
 
 // SDL_GamepadButton: A0 B1 X2 Y3 BACK4 GUIDE5 START6 LSTICK7 RSTICK8 LB9 RB10
 //                   DUP11 DDOWN12 DLEFT13 DRIGHT14
@@ -59,6 +64,10 @@ static void on_button(const struct GamePad_ButtonEvent *e, int sdl_btn, int trig
             fprintf(stderr, "[PAD-DIAG] kit button %d %s (sdl %d trig_axis %d)\n", key, down ? "down" : "up", sdl_btn, trigger_axis);
         }
     }
+    // Direct channel: write the game's ZL/ZR pad bits (the SDL virtual axis loses the release edge on this device).
+    // trigger_axis 4 = LT/ZL, 5 = RT/ZR; sdl_btn -1 means a trigger.
+    if (trigger_axis == 4) core_gamepad_zlzr(down, -1);
+    else if (trigger_axis == 5) core_gamepad_zlzr(-1, down);
     if (trigger_axis >= 0) core_gamepad(2, trigger_axis, down ? 32767 : 0);
     else                   core_gamepad(1, sdl_btn, down ? 1 : 0);
 }
@@ -170,5 +179,38 @@ static void ensure_monitors(void) {
     fprintf(stderr, "[gamepad] monitors registered: %d of %d\n", ok, total);
 }
 
-extern "C" void core_gamepad_register_monitors(void) { ensure_monitors(); }
+extern "C" void core_gamepad_register_monitors(void) {
+    ensure_monitors();
+}
 extern "C" void core_gamepad_init(void) { ensure_monitors(); }
+
+// ---- self-test (test builds only) --------------------------------------------------------
+// Synthesises ZL press/release through the direct channel (core_gamepad_zlzr -> runtime pad bits)
+// so the whole native -> runtime path can be checked without a physical pad. It starts when the
+// library is loaded, so it works even when the game itself does not run (e.g. the folder
+// authorisation is missing).
+#ifdef MHGU_TEST_AUTOTEST
+
+static void *pad_zlzr_autotest(void *arg) {
+    (void)arg;
+    for (int i = 0; i < 12; i++) {
+        usleep(3000000);
+        fprintf(stderr, "[ZLAUTO] cycle %d: ZL DOWN\n", i);
+        core_gamepad_zlzr(1, -1);
+        core_gamepad_zlzr_readback();
+        usleep(1000000);
+        fprintf(stderr, "[ZLAUTO] cycle %d: ZL UP\n", i);
+        core_gamepad_zlzr(0, -1);
+        core_gamepad_zlzr_readback();
+    }
+    return NULL;
+}
+
+__attribute__((constructor)) static void gamepad_autotest_ctor(void) {
+    pthread_t th;
+    int prc = pthread_create(&th, NULL, pad_zlzr_autotest, NULL);
+    if (prc == 0) pthread_detach(th);
+    fprintf(stderr, "[ZLAUTO-SPAWN] library-load self-test, thread rc=%d\n", prc);
+}
+
+#endif // MHGU_TEST_AUTOTEST

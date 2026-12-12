@@ -1703,5 +1703,16 @@ void host_input_update(void) {
 #endif
     // Touch buttons have no physical source; carry them through action rebinding after the input suppressions.
     b = act_update(b, script_b | (touch_b & b), menu || (typing && !chat_active()), mix_cancel);
+    {  // native OHOS gamepad ZL/ZR: the direct channel (bypasses SDL's virtual trigger axes, which lost
+       // the release edge on this device). Logged on every change, so the log shows the game getting ZL/ZR.
+        uint64_t dz = input_pad_zlzr();
+        static uint64_t dz_last;
+        if (dz != dz_last) {
+            LOG("[input] direct ZL/ZR %s%s (bits %llx)\n", (dz & 0x100) ? "ZL " : "", (dz & 0x200) ? "ZR" : "",
+                (unsigned long long)dz);
+            dz_last = dz;
+        }
+        b |= dz;
+    }
     input_set(b, clamp_axis(lx), clamp_axis(ly), clamp_axis(rx), clamp_axis(ry));
 }

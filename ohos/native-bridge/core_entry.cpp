@@ -2,6 +2,7 @@
 // libmhgucore.so 入口：同步跑 main，关键步骤用 OH_LOG 直接打印（不依赖文件）
 #include <stdio.h>
 #include <stdlib.h>
+#include <fcntl.h>
 #include <string.h>
 #include "platform.h"
 #include <errno.h>
@@ -207,6 +208,21 @@ extern "C" void core_touch(int action, float nx, float ny, int id) {
 static SDL_Joystick *g_vpad;
 extern "C" void core_gamepad_register_monitors(void);  // ohos_gamepad.cpp
 
+// Direct ZL/ZR from the OHOS native gamepad backend: write the runtime pad bits directly
+// (SDL virtual trigger axes lose the release edge on this device, so ZL/ZR got stuck).
+// The runtime's direct trigger channel (runtime/hle/input.c): C functions, so declare them C-style here.
+extern "C" void input_set_pad_zlzr(int zl, int zr);
+extern "C" uint64_t input_pad_zlzr(void);
+
+extern "C" void core_gamepad_zlzr(int zl, int zr) { input_set_pad_zlzr(zl != 0, zr != 0); }
+#ifdef MHGU_TEST_AUTOTEST
+extern "C" void core_gamepad_zlzr_readback(void) {
+    uint64_t b = input_pad_zlzr();
+    fprintf(stderr, "[ZLAUTO] runtime readback bits=%llx (ZL=%d ZR=%d)\n", (unsigned long long)b,
+            (b & (1ull << 8)) ? 1 : 0, (b & (1ull << 9)) ? 1 : 0);
+}
+#endif // MHGU_TEST_AUTOTEST
+
 extern "C" int core_gamepad(int action, int idx, int val) {
     /* action 9: register the GameControllerKit monitors only. Attaching a virtual pad
        here would tell the runtime a controller is connected, and its Auto touch-control
@@ -371,6 +387,7 @@ extern "C" int core_start(const char *files, const char *game, const char *confi
             setenv("MHGU_EMTRACE", "1", 1);
             setenv("MHGU_CJTRACE", "1", 1);
             setenv("MHGU_AUTO_ART", "1", 1);
+            setenv("MHGU_PAD_AUTOTEST", "1", 1);  // self-test the direct ZL/ZR channel
             LOG("test mode: control=%{public}s", ctl);
         }
     }
@@ -541,9 +558,12 @@ extern "C" int core_probe(const char *dir) {
     if (!dir || !*dir) return -1;
     char p[1400];
     snprintf(p, sizeof p, "%s/exefs/main", dir);
-    FILE *f = fopen(p, "rb");
-    if (!f) { LOG("probe: %s -> errno=%d", p, errno); return -errno; }
-    fclose(f);
+    /* open(), not fopen(): in the OHOS sandbox fopen() can be refused (EPERM) where a plain
+       open() of the very same file succeeds, which made the launcher say "no exefs/main" while the
+       game itself could read it (runtime/host_input.c's direct probe does exactly this). */
+    int fd = open(p, O_RDONLY);
+    if (fd < 0) { LOG("probe: %s -> errno=%d", p, errno); return -errno; }
+    close(fd);
     LOG("probe: %s -> ok", p);
     return 0;
 }

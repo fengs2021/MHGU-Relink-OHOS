@@ -10,6 +10,10 @@
 enum { BTN_A, BTN_B, BTN_X, BTN_Y, BTN_LSTICK, BTN_RSTICK, BTN_L, BTN_R, BTN_ZL, BTN_ZR, BTN_PLUS, BTN_MINUS,
        BTN_LEFT, BTN_UP, BTN_RIGHT, BTN_DOWN };
 void input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry);
+// Direct trigger channel: native OHOS gamepad backend writes ZL/ZR here (it bypasses SDL's
+// virtual trigger axes, whose release was lost); host_input ORs this into the pad word each update.
+void input_set_pad_zlzr(int zl, int zr);  // -1 unchanged, 0 released, 1 pressed
+uint64_t input_pad_zlzr(void);  // the ZL/ZR pad bits to OR into the word
 void input_get(uint64_t *buttons, int32_t sticks[4]);  // the controller state the game sees
 uint64_t input_npad_state(int32_t sticks[4]);  // what GetNpadState gives player 1: buttons (stick directions too), sticks
 extern volatile uint64_t g_a_pressed_ns;  // when A was last pressed (plat_now_ns; 0: never)
