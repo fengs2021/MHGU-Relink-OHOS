@@ -12,6 +12,7 @@
 //   MHGU_NO_LOADING_SCREEN=1   no loading indicator before the game's first frame (a black window, as before)
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
+#include <dlfcn.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -565,12 +566,27 @@ static int configured_msaa = -1;
 // A cap that is a whole fraction of the screen's refresh rate (30 on 60 or 120 Hz, 48 on 144): FIFO, so a picture
 // still waiting for its slot is not replaced by the next one. With MAILBOX one frame shows for one vsync and the next
 // for two - the swing that reads as "30 fps but stuttering" (1% low far below the cap).
+// The panel's refresh rate. SDL on OHOS often reports 0 (the display manager is a system
+// service, not an SDL concept), so fall back to the OHOS display manager (dlopen: a system
+// without the library just keeps SDL's answer, and whole_fraction_cap then returns false).
+static float screen_refresh_hz(void) {
+    const SDL_DisplayMode *m = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
+    if (m && m->refresh_rate > 0) return m->refresh_rate;
+    typedef int (*refrate_fn)(uint32_t *);
+    static refrate_fn fn;
+    if (!fn) {
+        void *lib = dlopen("libnative_display_manager.so", RTLD_NOW);
+        if (lib) *(void **)&fn = dlsym(lib, "OH_NativeDisplayManager_GetDefaultDisplayRefreshRate");
+    }
+    uint32_t hz = 0;
+    if (fn && fn(&hz) == 0 && hz > 0) return (float)hz;
+    return 0;
+}
 static bool whole_fraction_cap(void) {
     int fps = (int)(config_live_fps() + 0.5f);
     if (fps <= 0) return false;
-    const SDL_DisplayMode *m = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
-    if (!m || m->refresh_rate <= 0) return false;
-    float r = m->refresh_rate;
+    float r = screen_refresh_hz();
+    if (r <= 0) return false;
     int n = (int)(r / (float)fps + 0.5f);
     return n >= 2 && fabsf(r / (float)n - (float)fps) < 0.5f;
 }
