@@ -40,8 +40,6 @@ static uint32_t g_forced = ~0u;  // the last action started from the control fil
 
 // "art <n>": our hunter asks for Hunter Art n (0..2) at the next frame, as its buttons would (player +0x143c bit n)
 static volatile int g_art_req = -1;
-static bool g_art_full;   // keep the three Hunter Art gauges full (MHGU_ART_FULL env, or the ArtGaugesFull setting)
-static bool g_env_art;    // the env var alone (the setting is re-read live every frame)
 // The game re-decides the hunter's action every frame from the buttons; on this port the art's d-pad press does not
 // survive into the next frame (the tap injects the bit for one pulse), so 4000:0001 is replaced by standing one frame
 // later. Keep the action it started pinned for its own duration so the move plays out.
@@ -169,14 +167,9 @@ static void frame(Cpu *c) {
     float step = sys ? LDF(sys + 0x68) : 0;
     {  // Hunter Arts: MHGU_ART_FULL, "art <n>", MHGU_CJTRACE (see the top)
         static int cj = -1;
-        // re-sync every frame, both ways: the setting in the Forge menu must turn the gauges on AND off live
-        g_art_full = g_env_art || config_live_art_gauges_full();
-        int art = g_art_full;
         if (cj < 0) cj = getenv("MHGU_CJTRACE") != NULL;
         uint32_t gc = LD32(0x1a8ca48u), sp = LD32(0x1a85b58u), slot = gc ? LD32(gc + 0x30) : 4;
         uint32_t pl = sp && slot < 4 ? LD32(sp + 0x1c + 4 * slot) : 0;
-        if (pl && art)
-            for (uint32_t n = 0; n < 3; n++) ST16(pl + 0x2758 + 2 * n, LD16(pl + 0x275e + 2 * n));
         if (pl && g_art_req >= 0 && g_art_req < 3) {
             ST32(pl + 0x143c, LD32(pl + 0x143c) | 1u << g_art_req);
             LOG("[cj] art %d asked for (gauge %u/%u)\n", g_art_req, LD16(pl + 0x2758 + 2 * g_art_req), LD16(pl + 0x275e + 2 * g_art_req));
@@ -402,14 +395,7 @@ static void set_action(Cpu *c) {
 void emtrace_init(void) {
     const char *e = getenv("MHGU_EMTRACE");
     const char *z = getenv("MHGU_EMTRACE_ZAKO");
-    const char *a = getenv("MHGU_ART_FULL");
-    g_zako = z ? (atoi(z) > 1 ? atoi(z) : 1) : 0;
-    // MHGU_ART_FULL alone (or the setting) fills the Hunter Art gauges: it needs the frame hook, but no tracing.
-    g_env_art = (a && *a);
-    g_art_full = g_env_art || config_live_art_gauges_full();
-    // The ArtGaugesFull setting may load after this init (config_load runs inside ui_init), and can be turned on later
-    // in the settings menu: always install the (cheap) frame hook and let the frame decide each pass.
-    if ((!e || !*e || !(g_level = atoi(e))) && !g_zako && !g_art_full && !config_live_art_gauges_full()) return;
+    if ((!e || !*e || !(g_level = atoi(e))) && !g_zako) return;
     fnhook_set(FN_FRAME, hle_register("emtrace:frame", frame));
     fnhook_set(FN_SET_ACTION, hle_register("emtrace:set_action", set_action));
     if (getenv("MHGU_MOTRACE")) fnhook_set(0x271a40u, hle_register("emtrace:motion", motion));
