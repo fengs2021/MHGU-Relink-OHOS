@@ -5,7 +5,6 @@
 #include "../hle.h"
 #include "../config.h"
 #include "../kernel.h"
-#include "../platform.h"
 
 static uint32_t vsync_r, vsync_w;
 static KEvent *vsync_event;
@@ -125,12 +124,7 @@ void vi_pause_game(void) {
 // The display's vsync event: 60 Hz, or the frame rate target when that is higher (the game waits for it per frame).
 static void *vsync_thread(void *arg) {
     (void)arg;
-    plat_affinity_apply_current(0);  // a 60 Hz pacer only needs the little cores
-    // UTILITY, not BACKGROUND: a BACKGROUND pacer wakes late by milliseconds (low scheduler class on
-    // clock-gated little cores), and every late wake is a frame the game presents late - read as
-    // flicker on smooth pans (the intro). The pacer wakes once a frame and sleeps the rest of the
-    // period, so UTILITY costs nothing measurable; the decoders stay UTILITY too.
-    plat_qos_set(1);
+    // (the scheduler owns this thread's placement: the power-tuning affinity/QoS was reverted)
     uint64_t next = plat_now_ns();
     for (;;) {
         if (vi_paused()) {  // (the app in the background: no frames to pace; then on from now, no burst)
