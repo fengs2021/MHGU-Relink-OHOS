@@ -80,6 +80,10 @@ ohos/
 - **触发键走直通位通道**，不要绕 SDL axis/monitor 多层转换（cf4326f→6dd26e4→c647147
   三次返工的教训：先 LR/ZR 按位直通，最后只做物理映射交换）。
 - 虚拟手柄固定 Xbox One VID/PID；触屏虚拟按键布局/预设直接复用 runtime 已有能力。
+- **热插拔必须接 Kit 的设备事件**：`OH_GameDevice_DeviceEvent_GetChangedType` 的
+  `OFFLINE` 事件收到后要 detach SDL 虚拟手柄（`SDL_DetachVirtualJoystick`），否则
+  runtime 侧 `real_pad_connected()` 永远为真，Auto 模式触屏按键断开手柄后回不来
+  （vc1000030 修复）。重连无需处理：虚拟手柄收到第一个按键/轴事件才懒挂载。
 
 ## 5. 调试纪律
 
