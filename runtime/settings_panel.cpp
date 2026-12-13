@@ -2846,7 +2846,7 @@ void quality_rows(std::vector<Row> &r) {
     low_end_off();
     if (c.fsr && !c.low_end && !c.hdr) {
 #ifndef __ANDROID__
-        add_choice(r, "fsr.provider", "Upscaler", c.fsr_upscaler, {"FSR 3.1", "FSR 4", "SGSR 2"},
+        add_choice(r, "fsr.provider", "Upscaler", c.fsr_upscaler, {"FSR 3.1", "FSR 4", "SGSR 2 (experimental)"},
                    [](int v) { s.draft.fsr_upscaler = v; }, ini("Upscaler"));
 #endif
         if (g_fsr4_fallback && c.fsr_upscaler == FSR_UP_4 && g_config.fsr && g_config.fsr_upscaler == FSR_UP_4) {

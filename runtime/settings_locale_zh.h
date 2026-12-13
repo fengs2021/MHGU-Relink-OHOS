@@ -860,7 +860,7 @@ static inline const char *settings_help_zh(const char *key) {
         {"FXAA", "平滑整幅画面的边缘锯齿。部分 Mali GPU 上可能降低性能或在屏幕边缘出现绿线。手机默认：关闭；电脑默认：开启。"},
         {"FXAAMode", "FXAA 算法：原版为游戏自带算法；3_11 为 FXAA 3.11，可保留更清晰的纹理。默认：原版。"},
         {"FSR", "启用 FSR 时序画面重建，从较低分辨率重建画面；启用后覆盖 MSAA 和 FXAA 设置。需要支持 Vulkan 1.2 的 GPU。默认：关闭。"},
-        {"Upscaler", "选择画面重建算法：FSR3 表示 FSR 3.1，FSR4 表示 FSR 4，SGSR2 表示高通 SGSR 2（移动端两遍式，适配性以实机为准）。设备不支持或所选算法启动失败时会回退 FSR 3.1。默认：FSR 3.1。"},
+        {"Upscaler", "选择画面重建算法：FSR3 表示 FSR 3.1，FSR4 表示 FSR 4，SGSR2 表示高通 SGSR 2。注意：SGSR 2 在麒麟 Maleoon GPU 上实测输出错乱（上下颠倒的双层画面），此类设备请勿使用。设备不支持或所选算法启动失败时会回退 FSR 3.1。默认：FSR 3.1。"},
         {"FSRQuality", "画面重建前的内部渲染分辨率。可选原生抗锯齿、质量、均衡、性能或极致性能；更偏向性能的模式使用更低分辨率。默认：原生抗锯齿。"},
         {"Sharpness", "FSR 重建画面的锐化强度。范围：0 到 1。默认：0.8。"},
         {"ObjectMotion", "向 FSR 提供物体运动信息以减少拖影。默认：开启。"},
