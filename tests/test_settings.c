@@ -467,6 +467,10 @@ int main(int argc, char **argv) {
     assert(config_language() == 1); // Failed writes must not change the UI language.
     set_env("MHGU_CONFIG", path);
     set_env("MHGU_WINDOW", ""); set_env("MHGU_FOV", ""); set_env("MHGU_FRAMERATE", "");
+    set_env("MHGU_UPSCALER", "FSR3");  // the A/B override, before it is cleared below
+    g_config = initial; config_load();
+    assert(g_config.upscaler_method == UPSCALER_FSR3);
+    set_env("MHGU_UPSCALER", "");
     g_config = initial; config_load();
     Config loaded = config_editable();
     assert(loaded.language == 1 && config_language() == 1 && loaded.button_icons == 2);
@@ -545,10 +549,12 @@ int main(int argc, char **argv) {
     fsr_config.msaa=8;fsr_config.fxaa=1;
     assert(config_save(&fsr_config,error,sizeof error));assert(config_restart_required(&fsr_config));
     text = read_file(path);
-    assert(strstr(text, "Sharpness = 0.65\r\n") && strstr(text, "Reactive = 0.35\r\n") && strstr(text, "Upscaler = FSR4\r\n"));
+    assert(strstr(text, "Sharpness = 0.65\r\n") && strstr(text, "Reactive = 0.35\r\n") && strstr(text, "Upscaler = FSR4\r\n") &&
+           strstr(text, "Method = SGSR2\r\n"));
     free(text);
     g_config=initial;config_load();Config fsr_saved=config_editable();
-    assert(fsr_saved.fsr && fsr_saved.fsr_quality==FSR_BALANCED);
+    assert(fsr_saved.fsr && fsr_saved.fsr_quality==FSR_BALANCED && fsr_saved.upscaler_method==UPSCALER_SGSR2);
+    assert(config_restart_key("Method"));
     assert(fabsf(fsr_saved.fsr_sharpness-.65f)<.001f && fabsf(fsr_saved.fsr_reactive-.35f)<.001f);
     assert(!fsr_saved.fsr_objmotion && !fsr_saved.fsr_animsurf);
     assert(config_live_msaa()==1 && config_live_fxaa()==0);

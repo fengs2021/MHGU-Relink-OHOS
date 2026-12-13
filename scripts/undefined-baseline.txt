@@ -26,7 +26,6 @@ OH_InputMethodController_Detach
 OH_LOG_Print
 OH_NativeWindow_CreateNativeWindowFromSurfaceId
 OH_NativeWindow_DestroyNativeWindow
-OH_QoS_SetThreadQoS
 OH_TextEditorProxy_Create
 OH_TextEditorProxy_Destroy
 OH_TextEditorProxy_SetDeleteBackwardFunc
@@ -436,7 +435,6 @@ pthread_cond_timedwait
 pthread_cond_wait
 pthread_create
 pthread_detach
-pthread_getaffinity_np
 pthread_getattr_np
 pthread_getschedparam
 pthread_getspecific
@@ -460,7 +458,6 @@ pthread_rwlock_trywrlock
 pthread_rwlock_unlock
 pthread_rwlock_wrlock
 pthread_self
-pthread_setaffinity_np
 pthread_setname_np
 pthread_setspecific
 pthread_sigmask
@@ -490,7 +487,6 @@ rmdir
 scalbn
 scalbnf
 sched_getaffinity
-sched_setaffinity
 sched_yield
 seekdir
 select
@@ -619,6 +615,7 @@ vkCmdSetStencilCompareMask
 vkCmdSetStencilReference
 vkCmdSetStencilWriteMask
 vkCmdSetViewport
+vkCmdUpdateBuffer
 vkCmdWriteTimestamp
 vkCreateBuffer
 vkCreateCommandPool

@@ -43,6 +43,10 @@ Rokk, are retained in the "MHGURecomp / gu-native (upstream)" section below.
 - rusty_enet (crates/mhgu-crossplay, the suyu room ENet wire; github.com/...): MIT License.
 - zstd / zstd-safe / zstd-sys (crates/mhgu-crossplay, suyu rooms compress game packets): BSD-3-Clause.
   libzstd itself is BSD-3-Clause OR GPL-2.0; the crate builds it from source.
+- Snapdragon Game Super Resolution 2 (third_party/sgsr2): the 2-pass fragment upscaler's GLSL from Qualcomm's
+  snapdragon-gsr (github.com/SnapdragonGameStudios/snapdragon-gsr, commit d926f074), compiled at run time by shaderc.
+  BSD-3-Clause, Copyright (c) 2023 Qualcomm Innovation Center, Inc.; the license file is kept beside the code
+  (third_party/sgsr2/LICENSE) and reproduced below.
 - Opus 1.5.2 (Android: third_party/opus/opus-1.5.2.tar.gz, built by deps/build_deps.sh; PC: the system
   libopus linked when pkg-config finds it): voice chat (runtime/voice.c). BSD-3-Clause, Copyright 2001-2023
   Xiph.Org, Skype Limited and contributors; the license is in the source archive.
@@ -445,6 +449,7 @@ SOFTWARE.
 MHXXRecomp
 ================================================================================
 
+<<<<<<< HEAD
 MIT License
 
 Copyright (c) 2026 Rokk
@@ -466,3 +471,50 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+=======
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+================================================================================
+Snapdragon Game Super Resolution 2
+================================================================================
+
+Copyright (c) 2023, Qualcomm Innovation Center, Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+SPDX-License-Identifier: BSD-3-Clause
+>>>>>>> 9dfd5660 (Add SGSR 2 upscaler for Adreno GPUs on Android)
