@@ -61,12 +61,9 @@ typedef struct NvnTexture {
     void *backend;  // renderer-side texture
     uint64_t debug_id;
     char label[64];
-<<<<<<< HEAD
     bool screenshot;  // a buffer of the game's sScreenShot (made while g_nvn_making_screenshot was set)
     uint32_t guest_object;  // live object registry: Forge must not trust a host pointer supplied in a plugin's blob
     struct NvnTexture *next_object;
-=======
->>>>>>> c4bf2267 (FSR: show the quest rewards' picture as the game copied it (#547))
 } NvnTexture;
 
 typedef struct {
