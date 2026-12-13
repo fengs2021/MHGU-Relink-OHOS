@@ -48,6 +48,8 @@ typedef enum {
     // a town or the Hub (the gameplay view while the town avatar plays)
     ACT_TOWN_INTERACT, ACT_TOWN_CANCEL, ACT_TOWN_X, ACT_TOWN_Y, ACT_TOWN_L, ACT_TOWN_RUN, ACT_TOWN_ZL, ACT_TOWN_ZR,
     ACT_TOWN_UP, ACT_TOWN_DOWN, ACT_TOWN_LEFT, ACT_TOWN_RIGHT, ACT_TOWN_L3, ACT_TOWN_R3, ACT_TOWN_PLUS, ACT_TOWN_MINUS,
+    // a hunt: turn the camera with a key, at [Controls] CameraKeySpeed (runtime/hle/mousecam.c)
+    ACT_CAM_LEFT, ACT_CAM_RIGHT, ACT_CAM_UP, ACT_CAM_DOWN,
     ACT_COUNT
 } ActId;
 // The contexts. An action belongs to one of the first three. For act_view a hunt is one of three: ACT_VIEW_MB1 with

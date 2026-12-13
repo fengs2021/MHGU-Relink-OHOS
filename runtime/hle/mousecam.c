@@ -58,6 +58,7 @@
 
 #include "../config.h"
 #include "../hle.h"
+#include "input_view.h"
 #include "input.h"
 #include "mousecam.h"
 
@@ -90,6 +91,7 @@
 #define UNITS_PER_RAD   (65536.0f / (2.0f * 3.14159265f))
 #define PITCH_MAX       0x3f00     // (the stick handler's clamp)
 #define MOUSECAM_DEG_PER_COUNT 0.08f
+#define CAMKEY_PITCH_SHARE 0.375f  // camera keys' up/down speed, of CameraKeySpeed (the stick's 62 of 166)
 #define ACTIVE_NS 200000000ull     // the handler ran this recently: the mouse is the camera's
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -550,7 +552,8 @@ static bool take_turn(uint32_t invert, int *iy, int *ip) {
     float dx = g_dx, dy = g_dy;
     g_dx = g_dy = 0;
     pthread_mutex_unlock(&g_lock);
-    if (!seen || now - seen >= ACTIVE_NS)  // (moved while it didn't run)
+    bool stale = !seen || now - seen >= ACTIVE_NS;
+    if (stale)  // (moved while it didn't run)
         g_rest_yaw = g_rest_pitch = g_trail_dx = g_trail_dy = 0, dx = dy = 0;
     float sm = config_live_mouse_smoothing();  // (smoothing: each update takes the share of what is waiting that 1 - sm says)
     if (sm > 0.0f) {
@@ -562,9 +565,19 @@ static bool take_turn(uint32_t invert, int *iy, int *ip) {
     } else {
         g_trail_dx = g_trail_dy = 0;
     }
-    if (dx == 0 && dy == 0) return false;
+    // the camera keys: their turn this update, at [Controls] CameraKeySpeed degrees a second
+    float key_yaw = 0, key_pitch = 0;
+    unsigned keys = input_view_camera_keys();
+    if (keys && !stale) {
+        float step = (float)config_live_camera_key_speed() * UNITS_PER_DEG * (float)(now - seen) * 1e-9f;
+        key_yaw = ((keys & 1) ? step : 0.0f) - ((keys & 2) ? step : 0.0f);  // (left raises the yaw: the mouse's right lowers it)
+        step *= CAMKEY_PITCH_SHARE;
+        key_pitch = ((keys & 4) ? step : 0.0f) - ((keys & 8) ? step : 0.0f);  // (up raises the pitch, as the mouse's up)
+    }
+    if (dx == 0 && dy == 0 && key_yaw == 0 && key_pitch == 0) return false;
     float s = MOUSECAM_DEG_PER_COUNT * UNITS_PER_DEG * config_live_mouse_sensitivity();
     float yaw = -dx * s, pitch = -dy * s * config_live_mouse_sensitivity_y();  // (right turns the yaw down, up raises the pitch: as the stick)
+    yaw += key_yaw, pitch += key_pitch;
     if (config_live_mouse_invert_y()) pitch = -pitch;
     if (invert & 1) pitch = -pitch;
     if (invert & 2) yaw = -yaw;

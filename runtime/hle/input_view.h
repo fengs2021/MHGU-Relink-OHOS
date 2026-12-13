@@ -16,3 +16,6 @@ bool input_view_menu_cancel(bool pad_b);  // the menus' Cancel is held (game thr
 void input_view_status(void);        // log the layer's state (control command "actstat")
 uint32_t input_view_window_press(uint32_t press);  // (game thread, gen.py PATCHES 0x47d574) the virtual WeaponR bit as the real R-r
 uint32_t input_view_weapon_held(uint32_t pl, uint32_t held);  // (game thread, gen.py PATCHES f_47e774) held, R-role = WeaponR with the weapon out
+
+// The camera actions held now, bit 0 CameraLeft, 1 CameraRight, 2 CameraUp, 3 CameraDown (game thread; 0 with the layer off)
+unsigned input_view_camera_keys(void);

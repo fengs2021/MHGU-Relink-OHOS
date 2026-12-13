@@ -836,6 +836,14 @@ static inline const char *settings_text_zh(int language, const char *english) {
         {"set by a mod:", "由 mod 设置："},
 
 {"Smooth walk cycle", "平滑行走动作"},
+        {"CameraLeft", "向左转镜头"},
+        {"CameraRight", "向右转镜头"},
+        {"CameraUp", "向上转镜头"},
+        {"CameraDown", "向下转镜头"},
+        {"Turn the hunt camera left", "按住时将狩猎镜头向左转（可按键位绑定）"},
+        {"Turn the hunt camera right", "按住时将狩猎镜头向右转（可按键位绑定）"},
+        {"Turn the hunt camera up", "按住时将狩猎镜头向上转（可按键位绑定）"},
+        {"Turn the hunt camera down", "按住时将狩猎镜头向下转（可按键位绑定）"},
     };
     for (unsigned i = 0; i < sizeof messages / sizeof *messages; ++i)
         if (!strcmp(english, messages[i].en)) return messages[i].zh;

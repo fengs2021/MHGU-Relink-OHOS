@@ -151,6 +151,12 @@ static uint32_t spad(void) {
     return sane(p) ? p : 0;
 }
 
+// CameraLeft / Right / Up / Down as held now (mousecam.c turns the hunt camera by them)
+unsigned input_view_camera_keys(void) {
+    if (!g_on) return 0;
+    return (unsigned)((g_snap.hold[g_var] | g_snap.pulse[g_var]) >> ACT_CAM_LEFT) & 0xfu;
+}
+
 bool input_view_dash_zr(void) { return g_dash_zr; }
 int input_view_weapon(void) { return g_weapon_pub; }
 static uint64_t g_sheathe_frame;  // frame of a pending sheathe press (0: none)
