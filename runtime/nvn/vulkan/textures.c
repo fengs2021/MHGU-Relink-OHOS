@@ -16,6 +16,11 @@
 #endif
 #include "../bcn.h"
 
+// During an OHOS title-movie the decoded frames are large NV12 textures that change only slightly
+// from frame to frame. The sparse fnv_sample() can miss that change and skip the upload, showing a
+// stale/partial frame (alternating frames + black dots). Force a full hash while a movie decodes.
+extern int movie_video_active(void) __attribute__((weak));
+
 // ================================================================== formats
 typedef struct { VkFormat vf; uint8_t expand_rgb, alpha_one; } VkFmt;
 
@@ -632,7 +637,8 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
         b->wgen = now;
         if (!ch && b->uploaded && !periodic) return;
     }
-    if (!full) {
+    bool in_movie = movie_video_active && movie_video_active();
+    if (!full && !in_movie) {  // (movie frames: sparse sampling misses small per-frame changes -> full hash below)
         uint64_t sh = fnv_sample(mem, total);
         if (sh == b->sample_hash) return;
     }
