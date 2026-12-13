@@ -615,7 +615,6 @@ vkCmdSetStencilCompareMask
 vkCmdSetStencilReference
 vkCmdSetStencilWriteMask
 vkCmdSetViewport
-vkCmdUpdateBuffer
 vkCmdWriteTimestamp
 vkCreateBuffer
 vkCreateCommandPool

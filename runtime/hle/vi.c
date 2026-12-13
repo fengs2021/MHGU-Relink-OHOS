@@ -141,24 +141,6 @@ static void *vsync_thread(void *arg) {
             next += missed * period;
         }
 
-        // VSYNC-PACER probe: how late this thread wakes, every 5 s (a late wake delays the frame the
-        // game presents next - the flicker signature on the intro animation).
-        {
-            static uint64_t t0, n, late_sum, late_n, late_max, late_over2;
-            int64_t late = (int64_t)plat_now_ns() - (int64_t)next;
-            if (late < 0) late = 0;
-            if (!t0) t0 = plat_now_ns();
-            n++; late_sum += (uint64_t)late;
-            if ((uint64_t)late > late_max) late_max = (uint64_t)late;
-            if ((uint64_t)late > 2000000) late_over2++;
-            if (plat_now_ns() - t0 >= 5000000000ull) {
-                LOG("[VSYNC-PACER] %llu wakes in %.1f s: avg late %.2f ms, max %.2f ms, >2 ms: %llu",
-                    (unsigned long long)n, (double)(plat_now_ns() - t0) / 1e9,
-                    n ? (double)late_sum / (double)n / 1e6 : 0.0, (double)late_max / 1e6,
-                    (unsigned long long)late_over2);
-                t0 = plat_now_ns(); n = late_sum = late_n = late_max = late_over2 = 0;
-            }
-        }
         vi_apply_framerate();
         __atomic_add_fetch(&g_vsync_count, 1, __ATOMIC_RELAXED);
         pthread_mutex_lock(&g_klock);

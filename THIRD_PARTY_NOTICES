@@ -43,10 +43,6 @@ Rokk, are retained in the "MHGURecomp / gu-native (upstream)" section below.
 - rusty_enet (crates/mhgu-crossplay, the suyu room ENet wire; github.com/...): MIT License.
 - zstd / zstd-safe / zstd-sys (crates/mhgu-crossplay, suyu rooms compress game packets): BSD-3-Clause.
   libzstd itself is BSD-3-Clause OR GPL-2.0; the crate builds it from source.
-- Snapdragon Game Super Resolution 2 (third_party/sgsr2): the 2-pass fragment upscaler's GLSL from Qualcomm's
-  snapdragon-gsr (github.com/SnapdragonGameStudios/snapdragon-gsr, commit d926f074), compiled at run time by shaderc.
-  BSD-3-Clause, Copyright (c) 2023 Qualcomm Innovation Center, Inc.; the license file is kept beside the code
-  (third_party/sgsr2/LICENSE) and reproduced below.
 - Opus 1.5.2 (Android: third_party/opus/opus-1.5.2.tar.gz, built by deps/build_deps.sh; PC: the system
   libopus linked when pkg-config finds it): voice chat (runtime/voice.c). BSD-3-Clause, Copyright 2001-2023
   Xiph.Org, Skype Limited and contributors; the license is in the source archive.
