@@ -66,6 +66,9 @@ typedef struct NvnTexture {
     struct NvnTexture *next_object;
 } NvnTexture;
 
+// Set by runtime/hle/camera_jitter.c while the game makes its screenshot buffers (quest rewards).
+extern _Thread_local bool g_nvn_making_screenshot;
+
 typedef struct {
     uint32_t min_filter, mag_filter, wrap[3], compare_mode, compare_func, reduction;
     float lod_min, lod_max, lod_bias, max_aniso;
