@@ -1611,7 +1611,10 @@ static void hud_start(const char *why) {
     bool have_cam = frame_camera(&cam);
     // (a HUD that waited for a menu's 3D models: they are the scene, however few)
     bool scene = depth && (dn >= 16 || (dn && (menu_models_late || menu_cams_late))) && have_cam;
-    frame_fsr = scene && run_fsr(g_h, hs, depth, frame_mask(), &cam);
+    // !plain_only: LowEnd/compat keeps the HUD at screen size and never runs FSR. The reward-picture
+    // fix (3843eb0) dropped this guard along with the screenshot fill; restore it - a LowEnd frame
+    // entering FSR makes the 2D (title/opening) swaps alternate sizes and flicker.
+    frame_fsr = !plain_only && scene && run_fsr(g_h, hs, depth, frame_mask(), &cam);
     if (!frame_fsr) scale_to_stand(g_h, hs);
     {  // every change between FSR and plain scaling, with the reason (always logged; at most 500 lines)
         static int last = -1, nlog;
