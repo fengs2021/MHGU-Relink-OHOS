@@ -136,7 +136,7 @@ if [ "$SHIP" = 1 ]; then
   echo "sign (HapSigner) and install to $DEVICE ..."
   HAPSIGNER='D:/Users/liqih/Documents/deepseek-harness/default-workspace/tools/HapSigner-bin/HapSigner.exe'
   TMPWIN='D:/Users/liqih/Documents/deepseek-harness/default-workspace/build/tmp'
-  "$PS" -NoProfile -Command "'$env:TEMP = 'D:/Users/liqih/Documents/deepseek-harness/default-workspace/build/tmp'; $env:TMP = $env:TEMP; & '$HAPSIGNER' --sign 'D:/Users/liqih/Documents/deepseek-harness/default-workspace/build/mhgu/ohos-port/MHGU-Recomp-OHOS-unsigned.hap' --out 'D:/Users/liqih/Documents/deepseek-harness/default-workspace/build/tmp'" 2>&1 | grep -q "verify-app success" || fail "HapSigner sign failed"
+  "$PS" -NoProfile -Command "\$env:TEMP = 'D:/Users/liqih/Documents/deepseek-harness/default-workspace/build/tmp'; \$env:TMP = \$env:TEMP; & '$HAPSIGNER' --sign 'D:/Users/liqih/Documents/deepseek-harness/default-workspace/build/mhgu/ohos-port/MHGU-Recomp-OHOS-unsigned.hap' --out 'D:/Users/liqih/Documents/deepseek-harness/default-workspace/build/tmp'" 2>&1 | grep -q "verify-app success" || fail "HapSigner sign failed"
   SIGNED_SRC="$WS/build/tmp/MHGU-Recomp-OHOS-unsigned-signed.hap"
   DEST="$WS/hap-build/${NAME}-signed.hap"
   cp -f "$SIGNED_SRC" "$DEST"
