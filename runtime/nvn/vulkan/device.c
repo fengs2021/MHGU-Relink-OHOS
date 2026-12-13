@@ -635,7 +635,18 @@ static VkPresentModeKHR present_mode(void) {
     if (n > 16) n = 16;
     vkGetPhysicalDeviceSurfacePresentModesKHR(g_vk.phys, g_vk.surface, &n, m);
     for (uint32_t i = 0; i < n; i++) if (m[i] == want) return want;
-    LOG("[vk] present mode %s not available: FIFO (vsync)\n", e);
+    // The requested mode is unsupported. Prefer MAILBOX over FIFO: FIFO queues frames behind the
+    // display and on the Maleoon OHOS driver that shows as a flickering title movie (VSync=off asks
+    // for immediate, which this surface does not offer; the old fallback landed in FIFO and flashed).
+    // MAILBOX is tear-free and lets the game keep its own pace. Keep IMMEDIATE next, FIFO last.
+    static const VkPresentModeKHR fallback[] = {VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR,
+                                                VK_PRESENT_MODE_FIFO_KHR};
+    for (unsigned f = 0; f < sizeof fallback / sizeof *fallback; f++)
+        for (uint32_t i = 0; i < n; i++)
+            if (m[i] == fallback[f]) {
+                LOG("[vk] present mode %s not available: using %d\n", e, (int)fallback[f]);
+                return fallback[f];
+            }
     return VK_PRESENT_MODE_FIFO_KHR;
 }
 
