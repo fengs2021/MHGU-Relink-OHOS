@@ -617,8 +617,12 @@ static uint64_t full_hash_budget, full_hash_budget_frame;
 static void upload_texture(NvnTexture *t, TexBackend *b) {
     if (!t->addr || t->target == 10) return;
     uint64_t frame = vk_frame_counter();
+    // A title-movie's decoded NV12 frames are re-uploaded every frame. Compute this first: the
+    // "static texture every 8th frame" and the sparse/no-write-watch short-circuits below must not
+    // hide a newly decoded frame, or the video shows a stale frame / black tiles every other frame.
+    bool in_movie = movie_video_active && movie_video_active();
     if (b->uploaded && b->checked_frame == frame + 1) return;
-    if (b->uploaded && !b->dynamic && ((frame + ((uintptr_t)b >> 6)) & 7)) return;  // static ones: every 8th frame
+    if (!in_movie && b->uploaded && !b->dynamic && ((frame + ((uintptr_t)b >> 6)) & 7)) return;  // static ones: every 8th frame
     const FormatInfo *fi = t->layout.fmt;
     if (!fi || !fi->bpb) return;
     VkFmt mf = fmt_of(t->format);
@@ -635,9 +639,8 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
     int ch = vk_pages_changed(t->addr, total, b->wgen, &now);
     if (ch >= 0) {
         b->wgen = now;
-        if (!ch && b->uploaded && !periodic) return;
+        if (!ch && !in_movie && b->uploaded && !periodic) return;
     }
-    bool in_movie = movie_video_active && movie_video_active();
     if (!full && !in_movie) {  // (movie frames: sparse sampling misses small per-frame changes -> full hash below)
         uint64_t sh = fnv_sample(mem, total);
         if (sh == b->sample_hash) return;
