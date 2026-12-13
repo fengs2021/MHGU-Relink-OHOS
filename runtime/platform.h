@@ -36,6 +36,12 @@ ssize_t plat_pread(int fd, void *buf, size_t n, off_t off);
 #endif
 enum { PLAT_PROT_NONE = 0, PLAT_PROT_READ = 1, PLAT_PROT_RW = 3 };
 int plat_protect(uint64_t host_addr, uint64_t size, int prot);
+// A folder's entries, one callback per name (a listing, not a walk: the sizes and times come with it, from
+// the directory's own descriptor (fstatat: one lookup, not every path part - on OHOS's FUSE file service
+// those are round trips per stat). False: the folder couldn't be read. Safe from several threads at once.
+enum { PLAT_ENT_OTHER = 0, PLAT_ENT_FILE, PLAT_ENT_DIR };
+typedef void (*PlatListFn)(const char *name, int kind, uint64_t size, int64_t mtime, void *arg);
+bool plat_list_dir(const char *dir, PlatListFn fn, void *arg);
 
 #define PLAT_PAGE 0x1000ull
 // Pages of host [addr, addr+size) inside the window written since the last call for them (the tracking is reset):

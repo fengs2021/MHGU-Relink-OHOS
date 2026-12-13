@@ -16,6 +16,7 @@
 
 #include "arcmerge.h"
 #include "rt.h"
+#include "platform.h"  // plat_list_dir (the multithreaded tree scan)
 
 #define EMPTY 0xFFFFFFFFu
 #define DATA_START 0x200u
@@ -32,6 +33,7 @@ typedef struct {
 } File;
 struct Dir {
     char *name;
+    bool gone;          // (multithreaded scan) the folder couldn't be listed: pruned at the end
     Dir *parent;
     Dir **dirs;
     File **files;
@@ -68,35 +70,119 @@ bool romfs_mods_progress(int *done, int *total) {
     return true;
 }
 
-static Dir *scan(const char *path, const char *name, int depth) {
-    if (depth > 32) return NULL;
-    DIR *dd = opendir(path);
-    if (!dd) return NULL;
-    Dir *dir = calloc(1, sizeof *dir);
-    dir->name = strdup(name);
-    struct dirent *e;
-    while ((e = readdir(dd))) {
-        if (e->d_name[0] == '.') continue;
-        size_t n = strlen(path) + strlen(e->d_name) + 2;
-        char *p = malloc(n);
-        snprintf(p, n, "%s/%s", path, e->d_name);
-        struct stat st;
-        if (stat(p, &st) != 0) { free(p); continue; }
-        if (S_ISDIR(st.st_mode)) {
-            Dir *c = scan(p, e->d_name, depth + 1);
-            free(p);
-            if (c) add_dir(dir, c);
-        } else if (S_ISREG(st.st_mode)) {
-            File *f = calloc(1, sizeof *f);
-            f->name = strdup(e->d_name), f->path = p, f->size = (uint64_t)st.st_size;
-            add_file(dir, f);
-            if (atomic_load(&g_mods_phase) == MODS_READING) atomic_fetch_add(&g_mods_done, 1);
-        } else {
-            free(p);
-        }
+static void free_tree(Dir *d);  // (defined below, with the index cache)
+// ---- the folder tree, read by several threads at once (upstream c0c33f28) ----
+// One folder walked at a time used to list it and stat each file by its whole path: on the OHOS
+// file service (and Android's FUSE) each of those is a round trip, which answers several at once.
+// A job is one folder: its worker lists it (plat_list_dir) and adds its files and folders (each a
+// new job) to that folder's own lists, so no two threads touch one Dir. A folder that can't be
+// listed is pruned at the end, and so is one deeper than 32. sort_tree orders by name afterwards.
+//   MHGU_SCAN_THREADS=<n>  (tests) how many threads list the folders, 1 to 32 (default 8)
+static void sort_tree(Dir *d);  // (defined below, next to the cache rebuild)
+
+#define SCAN_THREADS 8
+static int scan_threads(void) {
+    static int n;
+    if (!n) {
+        const char *e = getenv("MHGU_SCAN_THREADS");
+        n = !e ? SCAN_THREADS : atoi(e) <= 1 ? 1 : atoi(e) > 32 ? 32 : atoi(e);
     }
-    closedir(dd);
-    return dir;
+    return n;
+}
+typedef struct ScanJob { Dir *dir; char *path; int depth; struct ScanJob *next; } ScanJob;
+typedef struct {
+    pthread_mutex_t lock;
+    pthread_cond_t cond;
+    ScanJob *head;
+    int busy;  // (folders being listed: they may still add jobs)
+} ScanQueue;
+typedef struct { ScanQueue *q; ScanJob *j; } ScanAt;
+
+static void scan_push(ScanQueue *q, Dir *dir, char *path, int depth) {
+    ScanJob *j = malloc(sizeof *j);
+    j->dir = dir, j->path = path, j->depth = depth;
+    pthread_mutex_lock(&q->lock);
+    j->next = q->head, q->head = j;
+    pthread_cond_signal(&q->cond);
+    pthread_mutex_unlock(&q->lock);
+}
+
+static char *path_join(const char *dir, const char *name) {
+    size_t n = strlen(dir) + strlen(name) + 2;
+    char *p = malloc(n);
+    snprintf(p, n, "%s/%s", dir, name);
+    return p;
+}
+
+static void scan_entry(const char *name, int kind, uint64_t size, int64_t mtime, void *arg) {
+    (void)mtime;
+    ScanAt *at = arg;
+    if (name[0] == '.') return;
+    if (kind == PLAT_ENT_DIR) {
+        if (at->j->depth + 1 > 32) return;
+        Dir *c = calloc(1, sizeof *c);
+        c->name = strdup(name);
+        add_dir(at->j->dir, c);
+        scan_push(at->q, c, path_join(at->j->path, name), at->j->depth + 1);
+    } else if (kind == PLAT_ENT_FILE) {
+        File *f = calloc(1, sizeof *f);
+        f->name = strdup(name), f->path = path_join(at->j->path, name), f->size = size;
+        add_file(at->j->dir, f);
+        if (atomic_load(&g_mods_phase) == MODS_READING) atomic_fetch_add(&g_mods_done, 1);
+    }
+}
+
+static void *scan_worker(void *arg) {
+    ScanQueue *q = arg;
+    for (;;) {
+        pthread_mutex_lock(&q->lock);
+        while (!q->head && q->busy) pthread_cond_wait(&q->cond, &q->lock);
+        ScanJob *j = q->head;
+        if (!j) {  // (nothing queued and nobody listing: the tree is whole)
+            pthread_cond_broadcast(&q->cond);
+            pthread_mutex_unlock(&q->lock);
+            return NULL;
+        }
+        q->head = j->next;
+        q->busy++;
+        pthread_mutex_unlock(&q->lock);
+        ScanAt at = {q, j};
+        if (!plat_list_dir(j->path, scan_entry, &at)) j->dir->gone = true;
+        free(j->path), free(j);
+        pthread_mutex_lock(&q->lock);
+        if (!--q->busy && !q->head) pthread_cond_broadcast(&q->cond);
+        pthread_mutex_unlock(&q->lock);
+    }
+}
+
+static void prune_gone(Dir *d) {  // (the folders that couldn't be listed: out, as if never found)
+    int k = 0;
+    for (int i = 0; i < d->ndirs; i++) {
+        if (d->dirs[i]->gone) free_tree(d->dirs[i]);
+        else prune_gone(d->dirs[i]), d->dirs[k++] = d->dirs[i];
+    }
+    d->ndirs = k;
+}
+
+// Same call shape as the old single-threaded scan(path, name, depth): the tree of path, named name.
+static Dir *scan(const char *path, const char *name, int depth) {
+    Dir *root = calloc(1, sizeof *root);
+    root->name = strdup(name);
+    ScanQueue q = {.head = NULL, .busy = 0};
+    pthread_mutex_init(&q.lock, NULL);
+    pthread_cond_init(&q.cond, NULL);
+    scan_push(&q, root, strdup(path), depth);
+    pthread_t th[31];
+    int nt = 0;
+    for (; nt < scan_threads() - 1 && pthread_create(&th[nt], NULL, scan_worker, &q) == 0; nt++) {}
+    scan_worker(&q);  // (this thread too, and alone when no thread could start)
+    for (int i = 0; i < nt; i++) pthread_join(th[i], NULL);
+    pthread_cond_destroy(&q.cond);
+    pthread_mutex_destroy(&q.lock);
+    if (root->gone) { free_tree(root); return NULL; }
+    prune_gone(root);
+    sort_tree(root);  // the parallel listing arrives in completion order: everything expects name order
+    return root;
 }
 
 

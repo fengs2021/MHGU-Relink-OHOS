@@ -894,3 +894,26 @@ void plat_crash_handler_install(void) {
     sigaction(SIGABRT, &sa, NULL);  // (libc's abort: heap corruption and the like report here instead of vanishing)
     sigaction(SIGBUS, &sa, NULL);
 }
+
+bool plat_list_dir(const char *dir, PlatListFn fn, void *arg) {
+    int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    DIR *dd = fd >= 0 ? fdopendir(fd) : NULL;
+    if (!dd) {
+        if (fd >= 0) close(fd);
+        return false;
+    }
+    struct dirent *e;
+    while ((e = readdir(dd))) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (e->d_type == DT_DIR) {  // (a folder: nothing else wanted of it)
+            fn(e->d_name, PLAT_ENT_DIR, 0, 0, arg);
+            continue;
+        }
+        struct stat st;  // (a file, a link, a file system without types: stat says, following a link)
+        if (fstatat(dirfd(dd), e->d_name, &st, 0) != 0) continue;
+        fn(e->d_name, S_ISDIR(st.st_mode) ? PLAT_ENT_DIR : S_ISREG(st.st_mode) ? PLAT_ENT_FILE : PLAT_ENT_OTHER,
+           (uint64_t)st.st_size, (int64_t)st.st_mtime, arg);
+    }
+    closedir(dd);
+    return true;
+}
