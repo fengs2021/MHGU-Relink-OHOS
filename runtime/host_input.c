@@ -1550,41 +1550,35 @@ void host_input_update(void) {
         }
         if (!held_face) wait_face_release = false;
         overlay_face_positions(menu_positions);
-        // Triggers with hysteresis and a release grace: some Kit layers deliver the analog trigger with momentary
-        // dropouts, and a one-frame dip read as "released" made ZL / ZR intermittently dead mid-hold. Engage past
-        // 6000, release below 3000, and a dip shorter than 6 frames keeps the button. Every edge logs its raw value
-        // ("sometimes ZL/ZR do nothing" then says exactly what the axis delivered).
-        static int lt_held, rt_held, lt_grace, rt_grace, lt_peak, rt_peak;
+        // Triggers: the native OHOS backend writes ZL/ZR straight into the runtime pad bits
+        // (input_pad_zlzr), because this device's SDL gamepad axis read sticks at the pressed value
+        // after release. Use that as the sole source of truth for ZL/ZR - never re-derive them
+        // from SDL_GetGamepadAxis, which would latch them down again. Desktop pads have no direct
+        // bits, so keep the SDL-axis hysteresis path for them.
         {
-            int lt = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER), rt = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
-            // A press that peaks below the engage threshold never logs (and never reaches the game): record its peak
-            // on the way down, so "the trigger did nothing" says exactly what the axis delivered.
-            if (lt > 1500 && lt > lt_peak) lt_peak = lt;
-            if (lt <= 1500 && lt_peak) {
-                if (lt_peak <= 6000) LOG("[input] trigger LT attempt peaked %d (below 6000 engage) - ignored\n", lt_peak);
-                lt_peak = 0;
+            uint64_t dz = input_pad_zlzr();
+            static uint64_t dz_last;
+            if (dz != dz_last) {
+                LOG("[input] direct ZL/ZR %s%s\n", (dz & B(BTN_ZL)) ? "ZL " : "", (dz & B(BTN_ZR)) ? "ZR" : "");
+                dz_last = dz;
             }
-            if (rt > 1500 && rt > rt_peak) rt_peak = rt;
-            if (rt <= 1500 && rt_peak) {
-                if (rt_peak <= 6000) LOG("[input] trigger RT attempt peaked %d (below 6000 engage) - ignored\n", rt_peak);
-                rt_peak = 0;
+            if (dz) b |= dz;
+            else {
+                static int lt_held, rt_held, lt_grace, rt_grace, lt_peak, rt_peak;
+                int lt = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER), rt = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+                if (lt > 1500 && lt > lt_peak) lt_peak = lt;
+                if (lt <= 1500 && lt_peak) lt_peak = 0;
+                if (rt > 1500 && rt > rt_peak) rt_peak = rt;
+                if (rt <= 1500 && rt_peak) rt_peak = 0;
+                if (lt > 6000) { lt_held = 1, lt_grace = 6; }
+                else if (lt_held && lt < 3000 && --lt_grace <= 0) lt_held = 0;
+                else if (lt_held) lt_grace = 6;
+                if (rt > 6000) { rt_held = 1, rt_grace = 6; }
+                else if (rt_held && rt < 3000 && --rt_grace <= 0) rt_held = 0;
+                else if (rt_held) rt_grace = 6;
+                if (lt_held) b |= B(BTN_ZL);
+                if (rt_held) b |= B(BTN_ZR);
             }
-            if (lt > 6000) {
-                if (!lt_held) LOG("[input] trigger LT engage (raw %d)\n", lt);
-                lt_held = 1, lt_grace = 6;
-            } else if (lt_held && lt < 3000 && --lt_grace <= 0) {
-                LOG("[input] trigger LT release (raw %d)\n", lt);
-                lt_held = 0;
-            } else if (lt_held) lt_grace = 6;  // a dip above the release threshold just refreshes the grace
-            if (rt > 6000) {
-                if (!rt_held) LOG("[input] trigger RT engage (raw %d)\n", rt);
-                rt_held = 1, rt_grace = 6;
-            } else if (rt_held && rt < 3000 && --rt_grace <= 0) {
-                LOG("[input] trigger RT release (raw %d)\n", rt);
-                rt_held = 0;
-            } else if (rt_held) rt_grace = 6;
-            if (lt_held) b |= B(BTN_ZL);
-            if (rt_held) b |= B(BTN_ZR);
             static bool lb_was, rb_was;
             bool lb = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER),
                  rb = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
@@ -1703,6 +1697,5 @@ void host_input_update(void) {
 #endif
     // Touch buttons have no physical source; carry them through action rebinding after the input suppressions.
     b = act_update(b, script_b | (touch_b & b), menu || (typing && !chat_active()), mix_cancel);
-    b |= input_pad_zlzr();  // native OHOS ZL/ZR, direct pad bits (bypasses SDL trigger axes)
     input_set(b, clamp_axis(lx), clamp_axis(ly), clamp_axis(rx), clamp_axis(ry));
 }
