@@ -648,6 +648,13 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
     uint64_t h = hash_full(mem, total);
     b->full_frame = frame;
     b->sample_hash = fnv_sample(mem, total);
+    {
+        static int vp_once = -1;
+        if (vp_once < 0) { const char *ve = getenv("MHGU_VID_PROBE"); vp_once = ve && atoi(ve); }
+        if (vp_once && in_movie) LOG("[VIDPROBE] upload tex=%p addr=%x total=%u frame=%llu hash=%llx prev=%llx\n",
+            (void*)t, (unsigned)(uintptr_t)t->addr, (unsigned)total, (unsigned long long)frame,
+            (unsigned long long)h, (unsigned long long)b->data_hash);
+    }
     if (b->uploaded && h == b->data_hash) return;
     // (hle/prompts.c: the button glyphs' textures, by their data - a backend is reused for a quest's textures, so not
     // only its first upload)
