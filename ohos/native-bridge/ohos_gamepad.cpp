@@ -43,12 +43,6 @@ static double axis_unit(double v) {           // -1..1, or raw 8/16-bit scaled d
     return v > 1 ? 1 : v < -1 ? -1 : v;
 }
 
-// Trigger analog values are 0..1, or raw 8/10-bit; normalize against 1023 like NX2Harmony's trigger_unit.
-static double trigger_unit(double v) {
-    v = axabs(v);
-    if (v > 1.0001) v /= (v <= 255.5 ? 255.0 : 1023.0);
-    return v > 1 ? 1 : v;
-}
 
 // ---- buttons: one callback, the Kit's action decides press/release -------------------------------
 // trigger_axis >= 0 means this button feeds an SDL trigger axis (ZL/ZR as this runtime reads them).
@@ -108,29 +102,8 @@ static void on_axis(const struct GamePad_AxisEvent *e) {
             core_gamepad(2, 3, (int)(axis_unit(sy) * 32767));
             break;
         }
-        case LEFT_TRIGGER: case RIGHT_TRIGGER: {
-            // The trigger also has a ButtonInputMonitor (on_button writes 32767/0 for an immediate press).
-            // This axis path is the fallback: it decodes the REAL analog value and only writes 0 when the
-            // trigger has genuinely come back. NX2Harmony drives both paths into the same bit; ours ORs
-            // through the virtual axis, so an axis 0 here clears a release the button monitor may have
-            // missed (a pad whose trigger axis sticks high after release). A high value writes the same
-            // 32767 the button would, so it never fights a digital UP with a stale peak.
-            double v = brake;
-            if (axabs(gas) > axabs(v)) v = gas;
-            if (axabs(z)   > axabs(v)) v = z;
-            if (axabs(rz)  > axabs(v)) v = rz;
-            if (axabs(x)   > axabs(v)) v = x;
-            if (axabs(y)   > axabs(v)) v = y;
-            int axis = src == LEFT_TRIGGER ? 4 : 5;
-            int down = trigger_unit(v) > 0.5;
-            static int last_lt = -1, last_rt = -1;
-            if ((axis == 4 && down != last_lt) || (axis == 5 && down != last_rt)) {
-                if (axis == 4) last_lt = down; else last_rt = down;
-                fprintf(stderr, "[TRIG-AXIS] %s %s (raw %.3f)\n", axis == 4 ? "LT" : "RT", down ? "DOWN" : "UP", v);
-            }
-            core_gamepad(2, axis, down ? 32767 : 0);
-            break;
-        }
+        // ZL/ZR come from their ButtonInputMonitor -> on_button -> direct pad bits. The axis
+        // monitors are still registered (the Kit expects them) but need no write here.
         // The d-pad is handled by its ButtonInputMonitors above: writing its axis here would fight the
         // button's own down/up, so leave it to the button path.
         default: break;
