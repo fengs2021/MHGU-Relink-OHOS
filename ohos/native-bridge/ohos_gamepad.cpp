@@ -71,8 +71,10 @@ static void on_button(const struct GamePad_ButtonEvent *e, int sdl_btn, int trig
         core_gamepad(2, trigger_axis, down ? 32767 : 0);  // keep the SDL axis path (stick axes / prompts)
         // The gamepad axis read on this device keeps reporting the pressed value after release, so
         // also deliver ZL/ZR straight into the runtime pad bits. -1 leaves the other trigger alone.
-        core_gamepad_zlzr(trigger_axis == 4 ? (down ? 1 : 0) : -1,
-                          trigger_axis == 5 ? (down ? 1 : 0) : -1);
+        // The Kit's Left/RightTrigger names are the reverse of the game's ZL/ZR on this device:
+        // the physical left trigger must drive ZR and vice versa (user-verified 2026-12-13).
+        core_gamepad_zlzr(trigger_axis == 5 ? (down ? 1 : 0) : -1,
+                          trigger_axis == 4 ? (down ? 1 : 0) : -1);
     }
     else                   core_gamepad(1, sdl_btn, down ? 1 : 0);
 }
