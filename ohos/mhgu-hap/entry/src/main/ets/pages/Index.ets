@@ -8,6 +8,7 @@ import { picker, fileIo as fs, fileUri, fileShare } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { preferences } from '@kit.ArkData';
 import pasteboard from '@ohos.pasteboard';
+import display from '@ohos.display';
 import mhguMod from 'libmhgu.so';
 
 class MhguSurfaceController extends XComponentController {
@@ -647,6 +648,15 @@ struct Index {
       // Switch 系统语言（set::GetLanguageCode，mod 读它决定界面语言）：固定简体中文。
       try { this.mhgu.setEnv('MHGU_LANG', 'zh-CN'); } catch (eH) { /* ignore */ }
       const cfg: string = this.configDir || this.ctx.filesDir;
+      // Panel refresh rate for the native present-mode choice (SDL cannot read it on OHOS;
+      // runtime/nvn/vulkan/device.c reads this file when SDL reports 0).
+      try {
+        const dr = display.getDefaultDisplaySync().refreshRate;
+        const df = fs.openSync(this.ctx.filesDir + '/display_hz.txt', fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+        fs.writeSync(df.fd, dr.toString());
+        fs.closeSync(df);
+        this.uiLog('display refreshRate=' + dr.toString());
+      } catch (eD) { this.uiLog('display refreshRate err: ' + this.err(eD)); }
       this.ctlReset();
       const r: string = this.mhgu.start(this.filesDir, playDir, sid, sw, sh, cfg);
       this.status = 'start() -> ' + r;

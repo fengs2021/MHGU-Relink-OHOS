@@ -571,15 +571,38 @@ static int configured_msaa = -1;
 // without the library just keeps SDL's answer, and whole_fraction_cap then returns false).
 static float screen_refresh_hz(void) {
     const SDL_DisplayMode *m = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
-    if (m && m->refresh_rate > 0) return m->refresh_rate;
+    if (m && m->refresh_rate > 0) { LOG("[vk] screen refresh: SDL %.1f Hz", m->refresh_rate); return m->refresh_rate; }
+    // 1) the launcher's own report (ArkTS display.getDefaultDisplaySync().refreshRate, written to
+    //    files/display_hz.txt before core_start; the one source that always works on OHOS)
+    {
+        const char *home = getenv("MHGU_HOME");
+        if (home && *home) {
+            char pf[1200];
+            snprintf(pf, sizeof pf, "%s/display_hz.txt", home);
+            FILE *f = fopen(pf, "r");
+            if (f) {
+                int hz = 0;
+                if (fscanf(f, "%d", &hz) == 1 && hz > 0) { fclose(f); LOG("[vk] screen refresh: launcher %d Hz", hz); return (float)hz; }
+                fclose(f);
+            }
+        }
+        LOG("[vk] screen refresh: launcher file missing or unreadable");
+    }
+    // 2) the system display manager (the library name differs between SDK docs and device; try both)
     typedef int (*refrate_fn)(uint32_t *);
     static refrate_fn fn;
     if (!fn) {
-        void *lib = dlopen("libnative_display_manager.so", RTLD_NOW);
-        if (lib) *(void **)&fn = dlsym(lib, "OH_NativeDisplayManager_GetDefaultDisplayRefreshRate");
+        static const char *const libs[] = {"libnative_display_manager.z.so", "libnative_display_manager.so",
+                                           "libdisplay_manager.z.so", "libdisplaymanager.z.so"};
+        for (unsigned k = 0; k < sizeof libs / sizeof *libs && !fn; k++) {
+            void *lib = dlopen(libs[k], RTLD_NOW);
+            LOG("[vk] display manager dlopen %s -> %s", libs[k], lib ? "ok" : "missing");
+            if (lib) *(void **)&fn = dlsym(lib, "OH_NativeDisplayManager_GetDefaultDisplayRefreshRate");
+        }
     }
     uint32_t hz = 0;
-    if (fn && fn(&hz) == 0 && hz > 0) return (float)hz;
+    if (fn && fn(&hz) == 0 && hz > 0) { LOG("[vk] screen refresh: display manager %u Hz", hz); return (float)hz; }
+    LOG("[vk] screen refresh: no source, present-mode cap check disabled");
     return 0;
 }
 static bool whole_fraction_cap(void) {

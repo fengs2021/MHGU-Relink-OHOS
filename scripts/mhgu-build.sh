@@ -64,6 +64,14 @@ else
 fi
 
 step "2/7 compile runtime (rebuild-safe.sh)"
+if [ "${MHGU_INCREMENTAL:-0}" != 1 ]; then
+  # FULL REBUILD (2026-12-13, after a stale-lib install shipped old code twice): wipe every object
+  # cache so rebuild-safe recompiles the whole runtime. MHGU_INCREMENTAL=1 keeps the old fast path.
+  # extra-obj holds hand-built third-party objects (cimgui and friends) - it is NOT a cache, keep it.
+  rm -rf "$OUT/rt-all-obj" "$OUT/cpp-obj"
+  mkdir -p "$OUT/rt-all-obj" "$OUT/cpp-obj"                # clang will not create output dirs
+  echo "  full rebuild: object caches wiped"
+fi
 bash "$OUT/rebuild-safe.sh" || true   # set +u inside; verify core + undefined below instead of exit code
 [ -f "$OUT/libmhgucore.so" ] || fail "rebuild-safe.sh produced no core"
 $SB/llvm-nm -D --undefined-only "$OUT/libmhgucore.so" | awk '{print $2}' > /tmp/u-now.txt
@@ -108,17 +116,28 @@ echo "  markers verified"
 [ "$CHECK_ONLY" = 1 ] && { echo "--check-only: stop here"; exit 0; }
 
 step "6/7 stage + build unsigned HAP"
-bash "$OUT/stage_split2.sh" >/dev/null || fail "stage_split2.sh failed"
+# Stage the freshly relinked core into the hap project. build_hap_fast.sh packages the copy in the
+# repo tree and does not take it from $OUT, so skipping this step shipped a stale libmhgucore.so.
+cp -f "$OUT/libmhgucore.so" "$REPO/ohos/mhgu-hap/entry/libs/arm64-v8a/libmhgucore.so"
+echo "  staged fresh core: $(md5sum "$OUT/libmhgucore.so" | cut -c1-12) -> hap project"bash "$OUT/stage_split2.sh" >/dev/null || fail "stage_split2.sh failed"
 bash "$OUT/build_hap_fast.sh" | grep -E 'OK ->|FAIL' || fail "build_hap_fast.sh failed"
 [ -f "$UNSIGNED" ] || fail "missing $UNSIGNED"
 
 step "7/7 deliver"
 echo "unsigned HAP: $UNSIGNED"
 md5sum "$UNSIGNED"
+python3 - "$UNSIGNED" <<'PYEOF'
+import zipfile, json, sys
+z = zipfile.ZipFile(sys.argv[1])
+a = json.loads(z.read("module.json").decode())["app"]
+print("package: %s versionName=%s versionCode=%s (raise versionCode when install -r keeps the old lib)" % (a["bundleName"], a["versionName"], a["versionCode"]))
+PYEOF
 if [ "$SHIP" = 1 ]; then
-  echo "sign and install to $DEVICE ..."
-  "$PS" -NoProfile -ExecutionPolicy Bypass -File "$SIGN_PS1" | grep -oE '"ok": (true|false)' | head -1 | grep -q true || fail "sign failed (HapSign needs device online)"
-  SIGNED_SRC='/mnt/c/Users/liqih/AppData/Local/HapSign/signed_haps/MHGU-Recomp-OHOS-unsigned_signed.hap'
+  echo "sign (HapSigner) and install to $DEVICE ..."
+  HAPSIGNER='D:/Users/liqih/Documents/deepseek-harness/default-workspace/tools/HapSigner-bin/HapSigner.exe'
+  TMPWIN='D:/Users/liqih/Documents/deepseek-harness/default-workspace/build/tmp'
+  "$PS" -NoProfile -Command "'$env:TEMP = 'D:/Users/liqih/Documents/deepseek-harness/default-workspace/build/tmp'; $env:TMP = $env:TEMP; & '$HAPSIGNER' --sign 'D:/Users/liqih/Documents/deepseek-harness/default-workspace/build/mhgu/ohos-port/MHGU-Recomp-OHOS-unsigned.hap' --out 'D:/Users/liqih/Documents/deepseek-harness/default-workspace/build/tmp'" 2>&1 | grep -q "verify-app success" || fail "HapSigner sign failed"
+  SIGNED_SRC="$WS/build/tmp/MHGU-Recomp-OHOS-unsigned-signed.hap"
   DEST="$WS/hap-build/${NAME}-signed.hap"
   cp -f "$SIGNED_SRC" "$DEST"
   "$HDC" tconn "$DEVICE" >/dev/null 2>&1 || fail "device unreachable $DEVICE"

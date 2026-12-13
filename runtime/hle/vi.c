@@ -126,7 +126,11 @@ void vi_pause_game(void) {
 static void *vsync_thread(void *arg) {
     (void)arg;
     plat_affinity_apply_current(0);  // a 60 Hz pacer only needs the little cores
-    plat_qos_set(0);                  // and it is a background task for the scheduler (it sleeps between frames)
+    // UTILITY, not BACKGROUND: a BACKGROUND pacer wakes late by milliseconds (low scheduler class on
+    // clock-gated little cores), and every late wake is a frame the game presents late - read as
+    // flicker on smooth pans (the intro). The pacer wakes once a frame and sleeps the rest of the
+    // period, so UTILITY costs nothing measurable; the decoders stay UTILITY too.
+    plat_qos_set(1);
     uint64_t next = plat_now_ns();
     for (;;) {
         if (vi_paused()) {  // (the app in the background: no frames to pace; then on from now, no burst)
@@ -141,6 +145,25 @@ static void *vsync_thread(void *arg) {
         if (now > next) {  // (woke late: drop the periods already missed, staying on the original grid)
             uint64_t missed = (now - next) / period;
             next += missed * period;
+        }
+
+        // VSYNC-PACER probe: how late this thread wakes, every 5 s (a late wake delays the frame the
+        // game presents next - the flicker signature on the intro animation).
+        {
+            static uint64_t t0, n, late_sum, late_n, late_max, late_over2;
+            int64_t late = (int64_t)plat_now_ns() - (int64_t)next;
+            if (late < 0) late = 0;
+            if (!t0) t0 = plat_now_ns();
+            n++; late_sum += (uint64_t)late;
+            if ((uint64_t)late > late_max) late_max = (uint64_t)late;
+            if ((uint64_t)late > 2000000) late_over2++;
+            if (plat_now_ns() - t0 >= 5000000000ull) {
+                LOG("[VSYNC-PACER] %llu wakes in %.1f s: avg late %.2f ms, max %.2f ms, >2 ms: %llu",
+                    (unsigned long long)n, (double)(plat_now_ns() - t0) / 1e9,
+                    n ? (double)late_sum / (double)n / 1e6 : 0.0, (double)late_max / 1e6,
+                    (unsigned long long)late_over2);
+                t0 = plat_now_ns(); n = late_sum = late_n = late_max = late_over2 = 0;
+            }
         }
         vi_apply_framerate();
         __atomic_add_fetch(&g_vsync_count, 1, __ATOMIC_RELAXED);
