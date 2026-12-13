@@ -111,7 +111,18 @@ static void on_axis(const struct GamePad_AxisEvent *e) {
 }
 
 // ---- devices: only real gamepads matter (a watch is reported by the Kit as unknown) --------------
-static void on_device(const struct GameDevice_DeviceEvent *e) { (void)e; }
+// GameDevice_StatusChangedType: 0 = OFFLINE, 1 = ONLINE (game_device_event.h, since API 21)
+static GameController_ErrorCode (*p_dev_changed)(const struct GameDevice_DeviceEvent *, GameDevice_StatusChangedType *);
+
+static void on_device(const struct GameDevice_DeviceEvent *e) {
+    if (!e || !p_dev_changed) return;
+    GameDevice_StatusChangedType t;
+    if (p_dev_changed(e, &t) != GAME_CONTROLLER_SUCCESS) return;
+    if (t == 0) {  // OFFLINE: the hardware pad is gone. Detach the SDL virtual pad so the
+                   // runtime's real_pad_connected() drops and the Auto touch overlay comes back.
+        core_gamepad(3, 0, 0);
+    }
+}
 
 // ---- register everything once, resolved at run time (NX2Harmony style) --------------------------
 static bool g_monitors_registered = false;
@@ -124,6 +135,7 @@ static void ensure_monitors(void) {
         return;
     }
 #define SYM(var, name) (*(void **)&var = dlsym(lib, name))
+    SYM(p_dev_changed, "OH_GameDevice_DeviceEvent_GetChangedType");
     SYM(p_action, "OH_GamePad_ButtonEvent_GetButtonAction");
     SYM(p_source, "OH_GamePad_AxisEvent_GetAxisSourceType");
     SYM(p_x,      "OH_GamePad_AxisEvent_GetXAxisValue");

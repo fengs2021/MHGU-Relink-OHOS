@@ -236,6 +236,16 @@ extern "C" int core_gamepad(int action, int idx, int val) {
         return g_vpad ? 0 : -1;
     }
     if (action == 9) return 0;  // (register-only calls are handled by the gamepad module)
+    if (action == 3) {  // hardware pad offline (ohos_gamepad.cpp on_device): detach the virtual
+                        // pad so host_input.c sees the removal and the touch overlay returns
+        if (!g_vpad) return 0;
+        SDL_JoystickID id = SDL_GetJoystickID(g_vpad);
+        g_vpad = NULL;
+        SDL_DetachVirtualJoystick(id);
+        input_set_pad_zlzr(0, 0);  // clear any direct ZL/ZR bits held by the gone pad
+        LOG("core_gamepad: detach id=%u", (unsigned)id);
+        return 0;
+    }
     if (!g_vpad) return -2;
     if (action == 1) {  // button
         if (idx < 0 || idx >= SDL_GAMEPAD_BUTTON_COUNT) return -3;
