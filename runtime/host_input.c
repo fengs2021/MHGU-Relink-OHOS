@@ -1703,5 +1703,6 @@ void host_input_update(void) {
 #endif
     // Touch buttons have no physical source; carry them through action rebinding after the input suppressions.
     b = act_update(b, script_b | (touch_b & b), menu || (typing && !chat_active()), mix_cancel);
+    b |= input_pad_zlzr();  // native OHOS ZL/ZR, direct pad bits (bypasses SDL trigger axes)
     input_set(b, clamp_axis(lx), clamp_axis(ly), clamp_axis(rx), clamp_axis(ry));
 }

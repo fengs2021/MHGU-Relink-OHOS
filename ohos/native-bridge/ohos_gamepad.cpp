@@ -12,6 +12,7 @@
 #include <string.h>
 
 extern "C" int core_gamepad(int action, int idx, int val);
+extern "C" void core_gamepad_zlzr(int zl, int zr);  // direct pad bits, bypasses SDL axes
 
 // SDL_GamepadButton: A0 B1 X2 Y3 BACK4 GUIDE5 START6 LSTICK7 RSTICK8 LB9 RB10
 //                   DUP11 DDOWN12 DLEFT13 DRIGHT14
@@ -66,7 +67,13 @@ static void on_button(const struct GamePad_ButtonEvent *e, int sdl_btn, int trig
             fprintf(stderr, "[PAD-DIAG] kit button %d %s (sdl %d trig_axis %d)\n", key, down ? "down" : "up", sdl_btn, trigger_axis);
         }
     }
-    if (trigger_axis >= 0) core_gamepad(2, trigger_axis, down ? 32767 : 0);
+    if (trigger_axis >= 0) {
+        core_gamepad(2, trigger_axis, down ? 32767 : 0);  // keep the SDL axis path (stick axes / prompts)
+        // The gamepad axis read on this device keeps reporting the pressed value after release, so
+        // also deliver ZL/ZR straight into the runtime pad bits. -1 leaves the other trigger alone.
+        core_gamepad_zlzr(trigger_axis == 4 ? (down ? 1 : 0) : -1,
+                          trigger_axis == 5 ? (down ? 1 : 0) : -1);
+    }
     else                   core_gamepad(1, sdl_btn, down ? 1 : 0);
 }
 #define BTN(name, sdl, trig) \

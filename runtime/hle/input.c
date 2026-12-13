@@ -10,6 +10,22 @@
 #include "../net/discord.h"
 #include "../net/net.h"
 
+// Direct ZL/ZR bits, written by the native gamepad backend (Kit button callback). Atomic: two
+// independent trigger callbacks may run on different threads; read by the host input update.
+static volatile int g_pad_zlzr;
+void input_set_pad_zlzr(int zl, int zr) {
+    int v = __atomic_load_n(&g_pad_zlzr, __ATOMIC_RELAXED);
+    if (zl >= 0) v = (v & ~1) | (zl ? 1 : 0);
+    if (zr >= 0) v = (v & ~2) | (zr ? 2 : 0);
+    __atomic_store_n(&g_pad_zlzr, v, __ATOMIC_RELEASE);
+}
+uint64_t input_pad_zlzr(void) {
+    int v = __atomic_load_n(&g_pad_zlzr, __ATOMIC_ACQUIRE);
+    uint64_t b = 0;
+    if (v & 1) b |= 1ull << BTN_ZL;
+    if (v & 2) b |= 1ull << BTN_ZR;
+    return b;
+}
 static volatile uint64_t g_buttons;
 static volatile int32_t g_sticks[4];  // lx, ly, rx, ry (-32767..32767, y up)
 static int64_t sampling;

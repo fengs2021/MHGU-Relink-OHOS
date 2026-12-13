@@ -207,6 +207,9 @@ extern "C" void core_touch(int action, float nx, float ny, int id) {
 static SDL_Joystick *g_vpad;
 extern "C" void core_gamepad_register_monitors(void);  // ohos_gamepad.cpp
 
+// Direct ZL/ZR from the Kit gamepad backend: write the runtime pad bits straight, bypassing SDL.
+extern "C" void input_set_pad_zlzr(int zl, int zr);
+extern "C" void core_gamepad_zlzr(int zl, int zr) { input_set_pad_zlzr(zl, zr); }
 extern "C" int core_gamepad(int action, int idx, int val) {
     /* action 9: register the GameControllerKit monitors only. Attaching a virtual pad
        here would tell the runtime a controller is connected, and its Auto touch-control
