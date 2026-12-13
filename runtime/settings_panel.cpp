@@ -615,6 +615,8 @@ bool equal(const Config &a, const Config &b) {
     SAME(face_buttons);
     SAME(stick_deadzone[0]);
     SAME(stick_deadzone[1]);
+    SAME(camera_key_speed);
+    SAME(stick_camera_smoothing);
     SAME(kbm_prompts);
     SAME(prompt_icons);
     SAME(ldn_port);
@@ -2277,6 +2279,8 @@ void reset_section() {
     case 3:
         c.face_buttons = f.face_buttons;
         c.button_icons = f.button_icons;
+        c.camera_key_speed = f.camera_key_speed;
+        c.stick_camera_smoothing = f.stick_camera_smoothing;
         c.background_input = f.background_input;
         c.kbm_prompts = f.kbm_prompts;
         c.prompt_icons = f.prompt_icons;
@@ -2966,6 +2970,10 @@ void controller_rows(std::vector<Row> &r) {
     add_choice(r, "prompts", "Controller prompts", c.prompt_icons, {"Switch", "Xbox", "PlayStation"},
                [](int v) { c.prompt_icons = v; }, ini("PromptIcons"));
     r.back().help = tr("The in-game controller prompts: Switch uses the game's own; Xbox and PlayStation are drawn by the port.");
+    number(r, "camspeed", "Camera key speed", &c.camera_key_speed, 10, 720, 1, ini("CameraKeySpeed"));
+    r.back().help = tr("How fast the camera turns while a camera key is held (the CameraLeft / Right / Up / Down game actions), in degrees a second. Up and down turn at 3/8 of it, as the right stick does. Between 10 and 720. Default: 165 (about the right stick at full tilt).");
+    add_bool(r, "sticksmooth", "Stick camera smoothing", &c.stick_camera_smoothing, ini("StickCameraSmoothing"));
+    r.back().help = tr("In a hunt the game eases the camera toward where the stick turns it, so turns speed up and slow down gently. Off: the camera turns with the stick instead of easing after it. Default: On.");
 #ifndef __ANDROID__
     add_bool(r, "background", "Background input", &c.background_input, ini("BackgroundInput"));
     add_choice(r, "combo", "Combo input window", c.combo_window, {tr("Lenient"), tr("Strict")},

@@ -127,6 +127,8 @@
     /* [Controls] */                                                                                \
     .face_buttons = FACE_POSITION,                                                                  \
     .stick_deadzone = {39, 39},                                                                     \
+    .camera_key_speed = 165,                                                                        \
+    .stick_camera_smoothing = 1,                                                                    \
     .menu_confirm = MENU_CONFIRM_ORIGINAL,                                                          \
     .background_input = 1,                                                                          \
     .kbm_prompts = 1,                                                                               \
@@ -509,6 +511,17 @@ static const char DEFAULT_INI[] =
     "; Between 0 and 90\n"
     "; Default: 39 (the game's own)\n"
     "RightStickDeadzone = 39\n"
+    "\n"
+    "; How fast the camera turns while a camera key is held (the CameraLeft / Right / Up / Down game actions, F1 >\n"
+    "; Controls > Game actions), in degrees a second. Up and down turn at 3/8 of it, as the right stick does\n"
+    "; Between 10 and 720\n"
+    "; Default: 165 (about the right stick at full tilt)\n"
+    "CameraKeySpeed = 165\n"
+    "\n"
+    "; In a hunt the game eases the camera toward where the stick turns it, so turns speed up and slow down gently. Off: the\n"
+    "; camera turns exactly with the stick, as mouse look does (it still eases when it resets behind you or follows a target)\n"
+    "; Default: On\n"
+    "StickCameraSmoothing = On\n"
     "\n"
     "; Confirm button in the settings menu (F1, or Minus + Plus on a controller). The game's own menus are unchanged.\n"
     "; Original, South (bottom button), East (right button)\n"
@@ -1245,6 +1258,8 @@ const ConfigSetting g_settings[] = {
      NULL, false, ERR_MISC},
     {"Controls", "LeftStickDeadzone", SET_INT, F(stick_deadzone[0]), 0, 0, 90, NULL, NULL, false, ERR_MISC},
     {"Controls", "RightStickDeadzone", SET_INT, F(stick_deadzone[1]), 0, 0, 90, NULL, NULL, false, ERR_MISC},
+    {"Controls", "CameraKeySpeed", SET_INT, F(camera_key_speed), 0, 10, 720, NULL, NULL, false, ERR_MISC},
+    ON_OFF("Controls", "StickCameraSmoothing", stick_camera_smoothing, false),
     {"Controls", "MenuConfirm", SET_CHOICE, F(menu_confirm), 0, 0, 0, "Original,South,East", NULL, false, ERR_CONFIRM},
     ON_OFF("Controls", "BackgroundInput", background_input, false),
     ON_OFF("Controls", "KeyboardPrompts", kbm_prompts, false),

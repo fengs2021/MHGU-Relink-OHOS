@@ -58,6 +58,9 @@ static SDL_AtomicInt live_hdr_highlights = {0x42700000}, live_hdr_shadows = {0x4
 static SDL_AtomicInt live_hdr_saturation = {0x42480000}, live_hdr_highlight_saturation = {0x42a40000};  // 50, 82
 // [Controls]
 static SDL_AtomicInt live_kbm_prompts, live_prompt_icons;
+static SDL_AtomicInt live_camera_key_speed = {165};
+static SDL_AtomicInt live_stick_camera_smoothing = {1};
+static int live_controller_gen;
 // [Mouse]
 static SDL_AtomicInt live_mouse_y, live_mouse_invert, live_mouse_smooth, live_mouse_capture, live_menu_mouse = {1},
                     live_mouse_input = {1};
@@ -96,6 +99,9 @@ static void publish_live(const Config *c, bool all) {
     if (all || c->face_buttons != saved.face_buttons) SDL_SetAtomicInt(&live_face, c->face_buttons);
     for (int i = 0; i < 2; i++)
         if (all || c->stick_deadzone[i] != saved.stick_deadzone[i]) SDL_SetAtomicInt(&live_stick_deadzone[i], c->stick_deadzone[i]);
+    if (all || c->camera_key_speed != saved.camera_key_speed) SDL_SetAtomicInt(&live_camera_key_speed, c->camera_key_speed);
+    if (all || c->stick_camera_smoothing != saved.stick_camera_smoothing)
+        SDL_SetAtomicInt(&live_stick_camera_smoothing, c->stick_camera_smoothing);
     if (all || c->kbm_prompts != saved.kbm_prompts) SDL_SetAtomicInt(&live_kbm_prompts, c->kbm_prompts);
     if (all || c->prompt_icons != saved.prompt_icons) SDL_SetAtomicInt(&live_prompt_icons, c->prompt_icons);
     if (all || c->menu_confirm != saved.menu_confirm) SDL_SetAtomicInt(&live_menu_confirm, c->menu_confirm);
@@ -265,6 +271,8 @@ int config_live_msaa(void) { return runtime_fsr ? 1 : SDL_GetAtomicInt(&live_msa
 int config_live_vsync(void) { return SDL_GetAtomicInt(&live_vsync); }
 int config_live_menu_confirm(void) { return SDL_GetAtomicInt(&live_menu_confirm); }
 int config_live_face_buttons(void) { return SDL_GetAtomicInt(&live_face); }
+int config_live_camera_key_speed(void) { return SDL_GetAtomicInt(&live_camera_key_speed); }
+int config_live_stick_camera_smoothing(void) { return SDL_GetAtomicInt(&live_stick_camera_smoothing); }
 int config_live_stick_deadzone(int stick) { return SDL_GetAtomicInt(&live_stick_deadzone[stick != 0]); }
 int config_live_kbm_prompts(void) { return SDL_GetAtomicInt(&live_kbm_prompts); }
 int config_live_prompt_icons(void) { return SDL_GetAtomicInt(&live_prompt_icons); }

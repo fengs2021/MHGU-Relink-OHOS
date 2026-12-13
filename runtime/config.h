@@ -73,6 +73,10 @@ typedef struct {
     int face_buttons;         // FACE_*: controller face buttons by position (the Switch layout) or by their labels
     int stick_deadzone[2];    // [Controls] Left/RightStickDeadzone: the tilt (percent) a controller's stick starts at
                               // (runtime/host_input.c); 39 is the game's own
+    int camera_key_speed;     // [Controls] CameraKeySpeed: degrees a second the CameraLeft / Right / Up / Down actions turn
+                              // the hunt camera (runtime/hle/mousecam.c)
+    int stick_camera_smoothing;  // [Controls] StickCameraSmoothing: 1 the game eases the hunt camera after a stick turn,
+                                 // 0 the turn goes to the camera's eased angles too (runtime/hle/mousecam.c)
     int ldn_port;             // local play: the port a hosted hub listens on (TCP; UDP for LAN search)
     char ldn_join[256];       // local play: hosts to search besides the LAN (host[:port], comma separated)
     int sync_small_monsters;  // multiplayer: small monsters synced like large ones (runtime/net/emsync.c)
@@ -343,6 +347,8 @@ int config_live_fxaa(void);
 int config_live_msaa(void);
 int config_live_vsync(void);
 int config_live_face_buttons(void);
+int config_live_camera_key_speed(void);     // [Controls] CameraKeySpeed (degrees a second)
+int config_live_stick_camera_smoothing(void);  // [Controls] StickCameraSmoothing
 int config_live_stick_deadzone(int stick);  // [Controls] Left/RightStickDeadzone (0 left, 1 right; percent)
 int config_live_kbm_prompts(void);  // [Controls] KeyboardPrompts (any thread)
 int config_live_prompt_icons(void);  // [Controls] PromptIcons (any thread)
